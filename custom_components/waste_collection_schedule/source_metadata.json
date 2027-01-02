@@ -4192,10 +4192,11 @@
     "howto": {},
     "urls": {}
   },
-  "ics_swbm_de": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/ics/swbm_de.md",
+  "swbm_de": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/swbm_de.md",
     "howto": {
-      "en": "- Go to <https://swbm.de/geschaeftsfelder/abfallentsorgung/abfallkalender/> and find your district's waste collection calendar.\n- Right-click the ICS download link for your district and copy the URL.\n- Use this URL as the `url` parameter.\n- The provider publishes a new file under a new address every year, so copy the new link each year.\n"
+      "de": "Wählen Sie Ihren Stadtteil und ob Sie eine Restmülltonne oder einen großen Container (770 oder 1.100 Liter, wöchentliche Leerung) haben. Der Kalender für das nächste Jahr wird nach der Veröffentlichung automatisch gefunden.",
+      "en": "Select your district, and whether your household has a residual waste bin or shares a large container (770 or 1,100 litres, emptied weekly). Next year's calendar is found automatically once it is published."
     },
     "urls": {}
   },
@@ -5866,6 +5867,14 @@
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/segreguj_gliwice_eu.md",
     "howto": {
       "en": "Enter your street exactly as listed in the single-family housing schedule (Harmonogram_Gliwice_Zabudowa_Jednorodzina) on https://segreguj.gliwice.eu/harmonogram-wywozu-pliki-do-pobrania/. Streets split by house number are listed once per range, e.g. 'Rolników od nr 237 nieparzyste'; enter the whole entry."
+    },
+    "urls": {}
+  },
+  "brzeznica_pl": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/brzeznica_pl.md",
+    "howto": {
+      "en": "Select your village. This source covers Gmina Brzeźnica in powiat wadowicki, not the village Brzeźnica in Gmina Bochnia. Ash is collected together with the mixed waste. The municipality may publish the schedule for part of the year only; later dates appear once it links the next PDF.",
+      "pl": "Wybierz swoją miejscowość. Źródło obejmuje gminę Brzeźnica w powiecie wadowickim, a nie wieś Brzeźnica w gminie Bochnia. Popiół jest odbierany razem z odpadami zmieszanymi. Gmina może opublikować harmonogram tylko na część roku; kolejne terminy pojawią się, gdy udostępni następny plik PDF."
     },
     "urls": {}
   },

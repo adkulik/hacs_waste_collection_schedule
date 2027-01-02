@@ -190,6 +190,7 @@ RECYCLABLES = WasteType(
         "de": [
             "wertstofftonne",
             "gelber sack",
+            "gelber sack-leichtverpackung",
             "gelbe tonne",
             "gelber sack/gelbe tonne",
             "gelber sack / gelbe tonne",
@@ -275,6 +276,7 @@ ORGANIC = WasteType(
             "biogut",
             "bioabfalltonne",
             "saisonbiotonne",
+            "bioabfall-saison",
         ],
         "fr": ["déchets organiques"],
         "it": ["umido", "frazione organica"],
