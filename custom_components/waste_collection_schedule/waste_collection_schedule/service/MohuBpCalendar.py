@@ -295,6 +295,7 @@ def _plain(text: str) -> str:
 
 def _street_key(name: str) -> tuple[str, ...]:
     """A street for comparing: "Ág u." is "Ág utca"."""
+    name = _MIXED_NOTE.sub("", name)
     return tuple(_SHORT.get(w, w) for w in re.findall(r"[a-z0-9]+", _plain(name)))
 
 
@@ -351,6 +352,9 @@ def _misspelled(one: str, other: str) -> bool:
 
 
 # --- streets -------------------------------------------------------------------
+
+
+_MIXED_NOTE = re.compile(r"^vegyes [A-ZÁÉÍÓÖŐÚÜŰ]+ ")
 
 
 def _streets_of(text: str) -> list[str]:
@@ -420,7 +424,8 @@ def _list_blocks(words: Sequence[PdfTextFragment]) -> list[_Block]:
         blocks.append(
             _Block(
                 name,
-                _streets_of(re.sub(r"^vegyes [A-ZÁÉÍÓÖŐÚÜŰ]+ ", "", listed)),
+                # (Nagytarcsa's IV. körzet has "vegyes PÉNTEK" before a name.)
+                [_MIXED_NOTE.sub("", name) for name in _streets_of(listed)],
                 lines[index][0].y + 1,
                 lines[until][0].y + 1 if until < len(lines) else 0,
                 mixed=mixed,

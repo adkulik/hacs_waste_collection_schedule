@@ -146,7 +146,10 @@ def _walks_the_form(source_cls, fields: list[str], case: dict) -> bool:
     for field in fields:
         if case.get(field) in (None, ""):
             continue
-        choices = source_cls.get_choices(field, dict(selections))
+        try:
+            choices = source_cls.get_choices(field, dict(selections))
+        except ValueError:
+            return False  # the form asks for the rest as text
         values = [str(c[1]) if isinstance(c, tuple) else str(c) for c in choices]
         if values and str(case[field]) not in values:
             return False

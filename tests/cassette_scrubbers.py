@@ -1506,6 +1506,10 @@ CHOICE_SCRUBBERS = {
     "rlk_abfall_de": _rlk_abfall_de,
     "luxembourg_lu": _luxembourg_lu_choices,
     "gelbe_tonne_muenchen_west_de": _gelbe_tonne_muenchen_west_de,
+    # Their walks download a calendar whole.
+    "nhszszolnok_hu": _hu_calendar,
+    "szova_hu": _hu_calendar,
+    "tappe_hu": _hu_calendar,
 }
 
 

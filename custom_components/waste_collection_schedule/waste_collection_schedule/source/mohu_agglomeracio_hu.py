@@ -20,12 +20,8 @@ from typing import ClassVar, final
 from waste_collection_schedule import field_terms, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    dropdown,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import dropdown
 from waste_collection_schedule.service import HuBulkyPages as bulky
 from waste_collection_schedule.service import MohuBpCalendar as mohu
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -86,15 +82,21 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        street(optional=True),
-        district(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
         dropdown("waste_sector", list(mohu.WEEKDAYS), label=_SECTOR, optional=True),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement: Budakalász, Csömör, Dömös, Dunabogdány, Fót, "
+            "Choose your settlement, and your street and district where they are asked, "
+            "from the lists. Choose '–' to leave the district out: a street that is in "
+            "one district only needs none.\n\n"
+            "In YAML enter your settlement: Budakalász, Csömör, Dömös, Dunabogdány, Fót, "
             "Isaszeg, Kerepes, Kisoroszi, Kistarcsa, Leányfalu, Mogyoród, Nagytarcsa, "
             "Pécel, Pilisszentlászló, Pócsmegyer, Pomáz, Pusztazámor, Szentendre, "
             "Szigetmonostor, Tahitótfalu or Visegrád. New calendars are found by "
@@ -114,7 +116,10 @@ class Source(BaseSource):
             "request." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Írd be a településedet: Budakalász, Csömör, Dömös, Dunabogdány, Fót, "
+            "Válaszd ki a listákból a településedet, és ahol kéri, az utcádat és a "
+            "körzetedet is. A „–” kihagyja a körzetet: annál az utcánál, amelyik csak egy"
+            " körzetben van, nincs rá szükség.\n\n"
+            "YAML-ben ezek közül írd be a településedet: Budakalász, Csömör, Dömös, Dunabogdány, Fót, "
             "Isaszeg, Kerepes, Kisoroszi, Kistarcsa, Leányfalu, Mogyoród, Nagytarcsa, "
             "Pécel, Pilisszentlászló, Pócsmegyer, Pomáz, Pusztazámor, Szentendre, "
             "Szigetmonostor, Tahitótfalu vagy Visegrád. Az új naptárakat a forrás "

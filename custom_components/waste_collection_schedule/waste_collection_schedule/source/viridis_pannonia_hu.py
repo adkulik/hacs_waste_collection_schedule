@@ -34,12 +34,12 @@ they differ by part (Nagyatád), the part named in ``district`` picks them
 
 from __future__ import annotations
 
-from typing import ClassVar, final
+from typing import Any, ClassVar, final
 
-from waste_collection_schedule import lookups, retrievers
+from waste_collection_schedule import field_terms, lookups, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuBulkyStreets as streets
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -47,6 +47,13 @@ from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
 _CALENDARS_URL = "https://www.nfv-pannonia.hu/aktualis/hulladekszallitasi-naptarak/"
+_CALENDAR_HREF = r"/MOHU/[^/]+\.pdf(?:$|[?#])"
+
+
+def _settlements(response: Any, *_keys: Any, **_params: Any) -> list[str]:
+    """The calendars' settlements, without the one whose calendar is not read."""
+    names = lookups.link_names(response, href=_CALENDAR_HREF)
+    return [name for name in names if name != "Nagykanizsa"]
 
 
 @final
@@ -95,11 +102,20 @@ class Source(BaseSource):
         "Unknown settlement": {"municipality": "Kaposvár"},
     }
 
-    PARAMS = (municipality(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices(
+        municipality=retrievers.Lookup(_CALENDARS_URL, pick=_settlements)
+    )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under 'MOHU-féle, szöveges naptárak' "
+            "Choose your settlement, and your district where it is asked, from the lists.\n\n"
+            "In YAML enter your settlement as listed under 'MOHU-féle, szöveges naptárak' "
             "on https://www.nfv-pannonia.hu/aktualis/hulladekszallitasi-naptarak/ "
             "(accents optional, e.g. 'Pötréte'). Leave 'District' empty unless "
             "your town's calendar has a row per district, then enter the full "
@@ -109,10 +125,13 @@ class Source(BaseSource):
             "Nagykanizsa has a street-dependent schedule and is not supported.\n\n"
             "The bulky waste days printed in the calendar are returned too. In "
             "Nagyatád they differ by part of the town: you get those of the part "
-            "your 'District' names." + PROVIDER_FINDER["en"]
+            "your 'District' names. Blocks of flats ('Társasházak') get no bulky waste "
+            "day, as the calendar does not say which part they are in."
+            + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kéri, a körzetedet is.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://www.nfv-pannonia.hu/aktualis/hulladekszallitasi-naptarak/ "
             "oldalon a „MOHU-féle, szöveges naptárak” alatt szerepel (az ékezetek "
             "elhagyhatók), például „Pötréte”. A „Körzet” mezőt csak akkor töltsd ki, "
@@ -123,7 +142,9 @@ class Source(BaseSource):
             "Nagykanizsát a forrás nem kezeli, mert ott utcánként más a rend.\n\n"
             "A naptárba nyomtatott lomtalanítási napokat is megkapod. Nagyatádon "
             "városrészenként eltérnek: azt a városrészt látod, amelyik a „Körzet” "
-            "mezőben szerepel." + PROVIDER_FINDER["hu"]
+            "mezőben szerepel. Társasházaknál („Társasházak”) nincs lomtalanítási nap, "
+            "mert a naptárból nem derül ki, melyik városrészben vannak."
+            + PROVIDER_FINDER["hu"]
         ),
     }
 
@@ -132,7 +153,7 @@ class Source(BaseSource):
             retrievers.Lookup(
                 _CALENDARS_URL,
                 pick=lookups.link_pick(
-                    "municipality", href=r"/MOHU/[^/]+\.pdf(?:$|[?#])", newest=True
+                    "municipality", href=_CALENDAR_HREF, newest=True
                 ),
             ),
         ),

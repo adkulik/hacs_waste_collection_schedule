@@ -71,13 +71,17 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, retrievers
+from waste_collection_schedule import field_terms, lookups, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import (
+    PagedNames,
+    suggested_select,
+)
 from waste_collection_schedule.exceptions import SourceArgumentNotFound
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
+from waste_collection_schedule.service.HuTypedLevels import SuggestedChoicesOrTyped
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
@@ -99,6 +103,13 @@ _TWICE_A_WEEK = {
 _POSTS_URL = "https://delkom.hu/wp-json/wp/v2/posts"
 # The "Vidék Település" category (https://delkom.hu/category/videk_telepules/).
 _SETTLEMENTS_CATEGORY = 6
+# Every post of the category, a hundred to a page.
+_SETTLEMENT_POSTS = (
+    f"{_POSTS_URL}?categories={_SETTLEMENTS_CATEGORY}"
+    "&per_page=100&orderby=id&_fields=title,content"
+)
+# Link: <https://delkom.hu/wp-json/...&page=2>; rel="next"
+_NEXT_PAGE = re.compile(r'<([^<>]+)>;\s*rel="next"')
 # Pécs has no post among them: its calendar (a street table) has its own page.
 _PECS_PAGE = "https://delkom.hu/pecs-hulladeknaptar/"
 # <a href='https://delkom.hu/letoltes/hulladeknaptar/Abaliget.pdf'>Abaliget</a>
@@ -129,6 +140,26 @@ def _is_pecs(municipality: str) -> bool:
     return lookups.normalize_loose(municipality) == lookups.normalize_loose("Pécs")
 
 
+def _link_name(label: str) -> str:
+    """The calendar a link names ("Abaliget – 2027" is Abaliget)."""
+    name = html.unescape(re.sub(r"<[^>]+>", "", label))
+    # ("Szigetvár,Zsibót-Becefa" and "Szigetvár, Zsibót-Becefa" are one calendar.)
+    name = re.sub(r",\s*", ", ", re.sub(r"\s+", " ", name).strip())
+    return _NAMED_YEAR.sub("", name)
+
+
+def _settlements(response: Any) -> tuple[list[str], str | None]:
+    """The settlements on one page of the category, and the next page."""
+    names = ["Pécs"]
+    for post in response.json():
+        for _href, label in _CALENDAR_LINK.findall(post["content"]["rendered"]):
+            name = _link_name(label)
+            if name and not _NOTICE.match(name):
+                names.append(name)
+    following = _NEXT_PAGE.search(response.headers.get("link") or "")
+    return names, following[1] if following else None
+
+
 def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
     """The annual calendars named like the settlement, then its change notices."""
     if _is_pecs(params["municipality"]):
@@ -147,8 +178,7 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
     notices: dict[str, list[str]] = {}
     for post in response.json():
         for href, label in _CALENDAR_LINK.findall(post["content"]["rendered"]):
-            name = html.unescape(re.sub(r"<[^>]+>", "", label))
-            name = _NAMED_YEAR.sub("", re.sub(r"\s+", " ", name).strip())
+            name = _link_name(label)
             url = urljoin(str(response.url), href)
             notice = _NOTICE.match(name)
             if notice:
@@ -172,6 +202,27 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
         argument="municipality",
         normalize=lookups.normalize_loose,
     )
+
+
+# Where the calendar reads a street (its rounds or its bulky waste day) but does
+# not name them all: the street is typed in the form.
+_TYPED_STREETS = (
+    "Harkány",
+    "Hosszúhetény",
+    "Kozármisleny",
+    "Mágocs",
+    "Orfű",
+    "Pécsvárad",
+    "Sásd",
+    "Szentlőrinc",
+)
+# The parts with a mixed waste day of their own, which ``district`` picks.
+_PARTS = {
+    "district": {
+        "Hosszúhetény": ["Kisújbánya"],
+        "Somogyapáti": ["Dióspuszta"],
+    }
+}
 
 
 @final
@@ -221,11 +272,30 @@ class Source(BaseSource):
         "Unknown settlement": {"municipality": "Hatvan"},
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoicesOrTyped(
+        typed={"street": _TYPED_STREETS},
+        # Pécs's calendar is one long street table, slow to parse.
+        absent={"district": ["Pécs"]},
+        needed={"street": ["Pécs"]},
+        offers=_PARTS,
+        municipality=PagedNames(lambda source: [_SETTLEMENT_POSTS], pick=_settlements),
+    )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as named on its calendar link under "
+            "Choose your settlement, and your district and street where they are asked, "
+            "from the lists. Choose '–' to leave one out: without a street you may miss "
+            "some waste types or the bulky waste days, and without a district a part with"
+            " its own mixed waste day gets the town's day. In Harkány, Hosszúhetény, "
+            "Kozármisleny, Mágocs, Orfű, Pécsvárad, Sásd and Szentlőrinc type the street.\n\n"
+            "In YAML enter your settlement as named on its calendar link under "
             "https://delkom.hu/category/videk_telepules/ (accents optional, e.g. "
             "'Abaliget'; outlying parts have their own name, e.g. "
             "'Pellérd-Szőlőhegy'). For Barcs, Bonyhád, Dombóvár, Komló, Orfű, Pécs, "
@@ -244,7 +314,13 @@ class Source(BaseSource):
             "a street with two different days gets none." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a naptárának linkjén szerepel a "
+            "Válaszd ki a listákból a településedet, és ahol kéri, a körzetedet és az "
+            "utcádat is. A „–” kihagyja az adott lépést: utca nélkül egyes hulladékfajták"
+            " vagy a lomtalanítás napjai hiányozhatnak, körzet nélkül pedig a saját "
+            "vegyeshulladék-napú településrész a település napját kapja. Harkányban, "
+            "Hosszúhetényben, Kozármislenyben, Mágocson, Orfűn, Pécsváradon, Sásdon és "
+            "Szentlőrincen az utcát be kell írni.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a naptárának linkjén szerepel a "
             "https://delkom.hu/category/videk_telepules/ oldalon (az ékezetek "
             "elhagyhatók), például „Abaliget”. A külső településrészeknek saját nevük "
             "van, például „Pellérd-Szőlőhegy”. Barcson, Bonyhádon, Dombóváron, "

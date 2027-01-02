@@ -30,15 +30,11 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    house_number,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.service import HuBulkyPages as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -125,15 +121,21 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
         house_number(optional=True),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement: 'Szombathely', 'Táplánszentkereszt' or "
+            "Choose your settlement, and in Szombathely your district and street, from "
+            "the lists. Choose '–' to leave the street out: the mixed waste and bulky "
+            "waste days of Szombathely are then missing.\n\n"
+            "In YAML enter your settlement: 'Szombathely', 'Táplánszentkereszt' or "
             "'Vasszécseny' (accents optional). For Szombathely also enter your "
             "district in full in 'District', from '1. körzet' to '9. körzet'; "
             "the streets of each district are listed on the last pages of the "
@@ -148,7 +150,10 @@ class Source(BaseSource):
             "the villages are collected on request." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Írd be a települést: „Szombathely”, „Táplánszentkereszt” vagy "
+            "Válaszd ki a listákból a településedet, Szombathelyen a körzetedet és az "
+            "utcádat is. A „–” kihagyja az utcát: ekkor Szombathelyen nincs se "
+            "vegyeshulladék-dátum, se lomtalanítási nap.\n\n"
+            "YAML-ben ezek közül írd be a települést: „Szombathely”, „Táplánszentkereszt” vagy "
             "„Vasszécseny” (az ékezetek elhagyhatók). Szombathelynél a „Körzet” "
             "mezőbe a körzeted teljes nevét is írd be, „1. körzet” és „9. körzet” "
             "között. A körzetek utcáit a https://szova.hu oldalon lévő szombathelyi "

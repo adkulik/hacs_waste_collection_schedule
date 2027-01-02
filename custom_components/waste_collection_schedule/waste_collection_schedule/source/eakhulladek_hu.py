@@ -43,10 +43,11 @@ import json
 import re
 from typing import Any, ClassVar, final
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import house_number, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuBulkyStreets as streets
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -130,11 +131,21 @@ class Source(BaseSource):
         "Unknown street": {"municipality": "Tuzsér", "street": "Nincsilyen utca"},
     }
 
-    PARAMS = (municipality(), street(optional=True), house_number(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+        ),
+        house_number(optional=True),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
+            "Choose your settlement, and your street where it is asked, from the lists. "
+            "Choose '–' to leave the street out: the dates that depend on it (some waste "
+            "types or the bulky waste days) are then missing.\n\n"
+            "In YAML enter your settlement as listed on "
             "https://www.eakhulladek.hu/ugyfelszolgalat/telepulesek (accents "
             "optional, e.g. 'Anarcs'). Where the collection days depend on the "
             "street (e.g. Nyíregyháza, Kisvárda, Tuzsér), also enter 'Street' as "
@@ -149,7 +160,10 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kéri, az utcádat is. A „–” "
+            "kihagyja az utcát: ekkor az utcától függő dátumok (egyes hulladékfajták vagy"
+            " a lomtalanítás napjai) hiányoznak.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://www.eakhulladek.hu/ugyfelszolgalat/telepulesek oldalon szerepel "
             "(az ékezetek elhagyhatók), például „Anarcs”. Ahol a szállítás napja "
             "utcánként más (például Nyíregyháza, Kisvárda, Tuzsér), töltsd ki az "

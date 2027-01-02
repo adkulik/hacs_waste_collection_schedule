@@ -88,22 +88,22 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, recurrence, retrievers
+from waste_collection_schedule import (
+    field_terms,
+    lookups,
+    parsers,
+    recurrence,
+    retrievers,
+)
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    house_number,
-    municipality,
-    street,
-    text_field,
-)
+from waste_collection_schedule.choices import suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFound,
     SourceArgumentNotFoundWithSuggestions,
     SourceArgumentRequiredWithSuggestions,
 )
-from waste_collection_schedule.field_terms import POSTCODE
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuBulkyStreets as streets
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -112,10 +112,13 @@ from waste_collection_schedule.service.HuChangeNotice import (
     LinkListRetriever,
     marked_params,
 )
+from waste_collection_schedule.service.HuTypedLevels import SuggestedChoicesOrTyped
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
 _HOME_URL = "https://tappe.hu/"
+# "/lomtalanitas-2026/": the page whose drop-down names TAPPE's settlements.
+_BULKY_PAGE = re.compile(r"/lomtalanitas-(20\d\d)/?$")
 
 # The district list beside a calendar ("Körzet link").
 _ZONE_LIST = re.compile(r"korzet[^/]*\.pdf", re.IGNORECASE)
@@ -160,6 +163,29 @@ def _periods(response: Any, *_keys: Any, **_params: Any) -> list[tuple[str, str,
     this_year = datetime.date.today().year
     years = [year for year in sorted(by_year) if year >= this_year] or [max(by_year)]
     return [by_year[year][period] for year in years for period in sorted(by_year[year])]
+
+
+def _settlement_page(response: Any, *_keys: Any, **_params: Any) -> str:
+    """The newest bulky waste page the home page links."""
+    pages = {
+        int(match[1]): urljoin(str(response.url), str(anchor["href"]))
+        for anchor in parsers.HtmlParser("a[href]")(response)
+        if (match := _BULKY_PAGE.search(str(anchor["href"])))
+    }
+    if not pages:
+        raise ValueError(f"no bulky waste page linked on {response.url}")
+    return pages[max(pages)]
+
+
+def _settlement_names(response: Any, *_keys: Any, **_params: Any) -> list[str]:
+    """The drop-down's settlements ("Kaszaper/Pusztaszőlős" is Kaszaper)."""
+    options = parsers.HtmlParser('select[name="varosnev"] option')(response)
+    # Szarvas's calendar is not read.
+    return [
+        name
+        for option in options
+        if (name := option.get_text(strip=True).split("/")[0]) and name != "Szarvas"
+    ]
 
 
 def _documents(
@@ -267,6 +293,21 @@ def _labelled_links(block: Any) -> list[tuple[Any, str]]:
     return links
 
 
+# The drop-down of the bulky waste page the home page links: its settlements.
+_SETTLEMENTS = retrievers.Chain(
+    retrievers.Lookup(_HOME_URL, pick=_settlement_page),
+    retrievers.Lookup(lambda page, **_: page, pick=_settlement_names),
+)
+
+
+# The street only picks the bulky waste day of these: it is typed in the form.
+_TYPED_STREETS = (
+    "Békés",
+    "Berettyóújfalu",
+    "Gyomaendrőd",
+)
+
+
 @final
 class Source(BaseSource):
     TITLE = "TAPPE Hulladékgazd. Kft."
@@ -326,16 +367,28 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("postcode", field_terms.POSTCODE),
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
         house_number(optional=True),
-        text_field("postcode", term=POSTCODE, optional=True),
+    )
+    get_choices = SuggestedChoicesOrTyped(
+        typed={"street": _TYPED_STREETS},
+        settled_by={"district": "street"},
+        # The calendar search itself answers ten names at most.
+        municipality=lambda source: _SETTLEMENTS(source)[-1],
     )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as the calendar search on "
+            "Choose your settlement, and your postcode, street and district where they "
+            "are asked, from the lists. Choose '–' to leave the street out and choose "
+            "your district instead (in Szabadkígyós and Újkígyós the mixed waste dates "
+            "are then missing). In Békés, Berettyóújfalu and Gyomaendrőd type the street.\n\n"
+            "In YAML enter your settlement as the calendar search on "
             "https://tappe.hu/hulladek-gyujtese-es-szallitasa-2026/ offers it "
             "(accents optional, e.g. 'Dombiratos'). Leave 'Postcode' and "
             "'District' empty unless the error message asks for them. "
@@ -369,7 +422,12 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kéri, az irányítószámot, az "
+            "utcát és a körzetet is. A „–” kihagyja az utcát, ekkor a körzetedet kell "
+            "kiválasztanod (Szabadkígyóson és Újkígyóson így a vegyes hulladék dátumai "
+            "hiányoznak). Békésen, Berettyóújfaluban és Gyomaendrődön az utcát be kell "
+            "írni.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://tappe.hu/hulladek-gyujtese-es-szallitasa-2026/ oldal "
             "naptárkeresője felkínálja (az ékezetek elhagyhatók), például "
             "„Dombiratos”. Az „Irányítószám” és a „Körzet” mezőt hagyd üresen, hacsak "

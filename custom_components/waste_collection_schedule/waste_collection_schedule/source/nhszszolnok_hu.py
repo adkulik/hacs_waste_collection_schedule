@@ -55,12 +55,13 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import suggested_select
 from waste_collection_schedule.service import HuBulkyPages as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
+from waste_collection_schedule.service.HuTypedLevels import SuggestedChoicesOrTyped
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
@@ -126,6 +127,11 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
     return urls + bulky.nhsz_page_link(response, params.get("municipality"))
 
 
+# Szolnok's streets are in the provider's street finder, a page per initial: the
+# street is typed in the form.
+_TYPED_STREETS = ("Szolnok",)
+
+
 @final
 class Source(BaseSource):
     TITLE = "NHSZ Szolnok Nonprofit Kft."
@@ -179,14 +185,22 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoicesOrTyped(
+        typed={"street": _TYPED_STREETS},
     )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed in the settlement selector on "
+            "Choose your settlement, and your district and street where they are asked, "
+            "from the lists. Choose '–' to leave the street out: the mixed waste dates "
+            "that depend on it are then missing. In Szolnok type the street.\n\n"
+            "In YAML enter your settlement as listed in the settlement selector on "
             "https://nhszszolnok.hu (accents optional, e.g. 'Zagyvarékas'). "
             "Leave 'District' empty unless your town's calendar has several "
             "rows, then enter the row's full name as printed (case and accents "
@@ -214,7 +228,10 @@ class Source(BaseSource):
             "collection on request (e.g. Szolnok) has none." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://nhszszolnok.hu oldal "
+            "Válaszd ki a listákból a településedet, és ahol kéri, a körzetedet és az "
+            "utcádat is. A „–” kihagyja az utcát: ekkor az utcától függő "
+            "vegyeshulladék-dátumok hiányoznak. Szolnokon az utcát be kell írni.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://nhszszolnok.hu oldal "
             "településválasztójában szerepel (az ékezetek elhagyhatók), például "
             "„Zagyvarékas”. A „Körzet” mezőt csak akkor töltsd ki, ha a településed "
             "naptárában több sor van: ekkor a sor teljes nevét írd be, ahogy a "

@@ -1,3 +1,4 @@
+import dataclasses
 import re
 from typing import Any, ClassVar, final
 from urllib.parse import quote, unquote, urljoin
@@ -6,11 +7,12 @@ from bs4 import BeautifulSoup
 from waste_collection_schedule import retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import text_field
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentNotFoundWithSuggestions,
 )
+from waste_collection_schedule.field_terms import FieldTerm
 from waste_collection_schedule.service import HuWasteCalendar as hu
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -24,6 +26,11 @@ _TYPE_VALUE_MAP = {
     hu.GENERAL: wt.GENERAL_WASTE,
     hu.BULKY: wt.BULKY_WASTE,
 }
+
+_AREA = FieldTerm(
+    key="area",
+    labels={"en": "Settlement / district", "hu": "Település / településrész"},
+)
 
 #: Tamási's one calendar gives each of its districts its own weekday.
 _SPLIT_AREAS = {"Tamási": ("Tamási DNY-ÉNY", "Tamási DK-ÉK", "Tamási-Fornád")}
@@ -165,15 +172,14 @@ class Source(BaseSource):
         "Tamási-Fornád": {"area": "Tamási-Fornád"},
     }
 
-    PARAMS = (
-        text_field(
-            "area", "Settlement / district", labels={"hu": "Település / településrész"}
-        ),
-    )
+    # One level, and the source cannot do without it.
+    PARAMS = (dataclasses.replace(suggested_select(("area", _AREA)), required=True),)
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict[str, str]] = {
         "en": (
-            "Open https://www.siokom.hu/jaratterv/ and copy the settlement or "
+            "Choose your settlement or part of a settlement from the list.\n\n"
+            "In YAML open https://www.siokom.hu/jaratterv/ and copy the settlement or "
             "district name exactly as listed (e.g. 'Balatonvilágos', "
             "'Siófok Cs-v', 'Zamárdi Kőhegy'). Use the short name, not the "
             "neighbourhood description under Siófok rows. There is no street "
@@ -181,8 +187,9 @@ class Source(BaseSource):
             "'Tamási DK-ÉK' or 'Tamási-Fornád'." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Nyisd meg a https://www.siokom.hu/jaratterv/ oldalt, és a település vagy "
-            "a körzet nevét pontosan úgy másold át, ahogy ott szerepel, például "
+            "Válaszd ki a listából a településedet vagy a településrészedet.\n\n"
+            "YAML-ben a település vagy a körzet nevét pontosan úgy írd be, ahogy a "
+            "https://www.siokom.hu/jaratterv/ oldalon szerepel, például "
             "„Balatonvilágos”, „Siófok Cs-v” vagy „Zamárdi Kőhegy”. A rövid nevet írd "
             "be, ne a siófoki sorok alatti leírást a városrészekről. Utcát nem kell "
             "megadnod. Tamásiban három körzet van: „Tamási DNY-ÉNY”, „Tamási DK-ÉK” "

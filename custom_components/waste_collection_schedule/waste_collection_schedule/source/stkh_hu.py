@@ -20,19 +20,16 @@ day depends on a street that is not given or not listed.
 
 from typing import ClassVar, final
 
-from waste_collection_schedule import retrievers
+from waste_collection_schedule import field_terms, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    municipality,
-    street,
-    text_field,
-)
+from waste_collection_schedule.choices import suggested_select
+from waste_collection_schedule.config_params import text_field
 from waste_collection_schedule.service import StkhBulky as bulky
 from waste_collection_schedule.service import StkhCalendar as stkh
 from waste_collection_schedule.service.HuBulkyDays import BULKY
 from waste_collection_schedule.service.HuCalendarGrid import GREEN, MIXED, SELECTIVE
+from waste_collection_schedule.service.HuTypedLevels import SuggestedChoicesOrTyped
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
@@ -54,6 +51,17 @@ def _index_page(number: int) -> retrievers.Lookup:
         ),
         pick=stkh.settlements,
     )
+
+
+# Towns that read a street (the mixed waste's day, the bulky waste day) whose
+# calendar does not name them: the street is typed in the form.
+_TYPED_STREETS = (
+    "Csepreg",
+    "Fertőboz",
+    "Fertőszentmiklós",
+    "Répcelak",
+    "Sopron",
+)
 
 
 @final
@@ -97,9 +105,11 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(optional=True),
-        street(optional=True),
-        district(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
         # The only parameter there was; still read where it is set.
         text_field(
             "url",
@@ -108,10 +118,18 @@ class Source(BaseSource):
             labels={"hu": "A naptár PDF-jének címe"},
         ),
     )
+    get_choices = SuggestedChoicesOrTyped(
+        typed={"street": _TYPED_STREETS},
+        settled_by={"district": "street"},
+    )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on https://stkh.hu/hulladeknaptar/ "
+            "Choose your settlement, and your street and district where they are asked, "
+            "from the lists. Choose '–' to leave one out: what depends on it (the mixed "
+            "waste or the bulky waste day of your street) is then missing. In Csepreg, "
+            "Fertőboz, Fertőszentmiklós, Répcelak and Sopron type the street.\n\n"
+            "In YAML enter your settlement as listed on https://stkh.hu/hulladeknaptar/ "
             "(accents optional). New calendars are found by themselves.\n\n"
             "In the towns enter your street too, as the calendar's street list writes "
             "it: Bük, Celldömölk, Ják, Kapuvár, Körmend, Kőszeg, Sárvár, "
@@ -135,7 +153,12 @@ class Source(BaseSource):
             "read, but only has the dates of its own year." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://stkh.hu/hulladeknaptar/ oldalon "
+            "Válaszd ki a listákból a településedet, és ahol kéri, az utcádat és a "
+            "körzetedet is. A „–” kihagyja az adott lépést: ekkor hiányzik, ami tőle függ"
+            " (az utcád vegyes hulladékos vagy lomtalanítási napja). Csepregen, "
+            "Fertőbozon, Fertőszentmiklóson, Répcelakon és Sopronban az utcát be kell "
+            "írni.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://stkh.hu/hulladeknaptar/ oldalon "
             "szerepel (az ékezetek elhagyhatók). Az új naptárakat a forrás magától "
             "megtalálja.\n\n"
             "A városokban az utcát is add meg, úgy, ahogy a naptár utcalistája írja: "

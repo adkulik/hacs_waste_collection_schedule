@@ -34,14 +34,11 @@ from waste_collection_schedule import (
 )
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    boolean,
-    house_number,
-    street,
-    text_field,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import boolean, text_field
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
+    SourceArgumentRequired,
     SourceArgumentRequiredWithSuggestions,
 )
 from waste_collection_schedule.service import MohuBpBulky as bulky
@@ -49,6 +46,16 @@ from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import JsonTransformer
 
 _API = "https://map.mohu.hu/api/WasteCalendar"
+# The custom label of the district: here it is said by its postcode.
+_DISTRICT = field_terms.FieldTerm(
+    key="district",
+    labels={"en": "District (postcode)", "hu": "Kerület (irányítószám)"},
+)
+_SELECT = suggested_select(
+    ("district", _DISTRICT),
+    ("street", field_terms.STREET),
+    ("house_number", field_terms.HOUSE_NUMBER),
+)
 _GARDEN = "Kerti zöld hulladék"
 _BY_ADDRESS = "the collection days differ by address"
 # The standard help text ("only if different from the waste sector") does not apply:
@@ -84,10 +91,18 @@ def _payload(
     }
 
 
+def _postcodes(response: Any, *_keys: Any, **_params: Any) -> list[str]:
+    """Budapest's postcodes on the calendar's own list of postcodes and towns."""
+    response.raise_for_status()
+    return [row["zipCode"] for row in response.json() if row["city"] == "Budapest"]
+
+
 def _street(
     response: Any, *_keys: Any, district: Any, street: str | None = None, **_params: Any
 ) -> str:
     """The street as the calendar writes it."""
+    if district in (None, ""):
+        raise SourceArgumentRequired("district", "the calendar is asked by postcode.")
     if response.status_code == 400:
         raise SourceArgumentNotFoundWithSuggestions("district", district, [])
     response.raise_for_status()
@@ -211,14 +226,17 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        text_field(
-            "district",
-            "District (postcode)",
-            coerce=str,
-            labels={"hu": "Kerület (irányítószám)"},
+        # A street with one calendar needs no house number: what is missing is
+        # told by the retrieve steps. YAML may give the postcode and the number
+        # as numbers.
+        dataclasses.replace(
+            _SELECT,
+            coercions={
+                **_SELECT.coercions,
+                "district": str,
+                "house_number": field_terms.HOUSE_NUMBER.coerce,
+            },
         ),
-        street(),
-        house_number(),
         text_field("bulky_sector", term=_BULKY_SECTOR, optional=True),
         _FIND_SECTOR,
         # Kept so configurations that set it keep loading; certificates are
@@ -231,9 +249,15 @@ class Source(BaseSource):
         ),
     )
 
+    get_choices = SuggestedChoices(
+        district=retrievers.Lookup(f"{_API}/GetZipCodeCities", pick=_postcodes)
+    )
+
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Choose your district (its postcode, e.g. 1114), street and house "
+            "Choose your district (its postcode), street and, where the street has "
+            "several calendars, house number from the lists.\n\n"
+            "In YAML enter your district (its postcode, e.g. 1114), street and house "
             "number as the calendar at https://mohu.hu/hu/hulladeknaptar writes them. "
             "`verify` is no longer used.\n\n"
             "Garden waste is given from 1 March to 11 December.\n\n"
@@ -253,8 +277,10 @@ class Source(BaseSource):
             "Districts I and V have no sectors." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Add meg a kerületedet (az irányítószámával, például 1114), az utcát és a "
-            "házszámot úgy, ahogy a https://mohu.hu/hu/hulladeknaptar oldalon lévő "
+            "Válaszd ki a listákból a kerületedet (az irányítószámával), az utcát "
+            "és, ha az utcának több naptára van, a házszámot.\n\n"
+            "YAML-ben a kerületedet (az irányítószámával, például 1114), az utcát és a "
+            "házszámot úgy írd be, ahogy a https://mohu.hu/hu/hulladeknaptar oldalon lévő "
             "naptár írja. A `verify` beállítást a forrás már nem használja.\n\n"
             "A zöldhulladék dátumai március 1. és december 11. között szerepelnek.\n\n"
             "Az évi lomtalanításhoz add meg a körzeted számát, például 4: a "

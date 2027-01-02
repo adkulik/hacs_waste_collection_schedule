@@ -102,11 +102,13 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
+from functools import lru_cache
 from itertools import combinations, groupby, pairwise, product
 from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import unquote, urlsplit
 
 from waste_collection_schedule import lookups, parsers, recurrence
+from waste_collection_schedule.choices import Labelled
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentException,
@@ -4479,8 +4481,10 @@ _DAY_HEADING = re.compile(
     re.IGNORECASE,
 )
 # "HÉTFŐ:", "Keddi gyűjtőjárat utcajegyzéke:", "SZERDA: (II. gyűjtési járat)".
+# (Nagymaros's "KEDD – kisautós terület:" is the streets of the small truck.)
 _LIST_LABEL = re.compile(
-    rf"^\s*(?P<day>{_DAY_NAME})(?:i\s+gyűjtőjárat\s+utcajegyzéke)?\s*:"
+    rf"^\s*(?P<day>{_DAY_NAME})(?:i\s+gyűjtőjárat\s+utcajegyzéke)?"
+    r"(?:\s*[–-]\s*kisautós\s+terület)?\s*:"
     r"\s*(?:\([IVX]+\.\s*gyűjtési\s+járat\))?",
     re.IGNORECASE,
 )
@@ -6158,6 +6162,12 @@ def _name_of(words: Sequence[str]) -> tuple[list[str], str | None]:
     return [w for w in words if w not in skip and not w.isdigit()], kind
 
 
+@lru_cache(maxsize=8192)
+def _parsed_name(name: str) -> tuple[list[str], str | None]:
+    """:func:`_name_of` a printed name; a long street list asks millions of times."""
+    return _name_of(_words_of(name))
+
+
 def _is_initial(word: str) -> bool:
     return len(word) == 1 or word in _INITIALS
 
@@ -6178,9 +6188,7 @@ def _may_be_same(one: _Entry, other: _Entry) -> bool:
     "Ady E. u." and "Ady u." or "Ady Endre utca"; "Szentesi" and "Szentesi u.";
     "Balassi", listed as a part, and "Balassi Bálint út".
     """
-    (first, kind), (second, other_kind) = (
-        _name_of(_words_of(e.name)) for e in (one, other)
-    )
+    (first, kind), (second, other_kind) = (_parsed_name(e.name) for e in (one, other))
     if not first or not second:
         return False
     # A name without its type is a street's, not a square's or a lane's.
@@ -8536,11 +8544,56 @@ def _complete_districts(
                 )
             )
         if complete(value):
+            value = Labelled(value, _by_type(given, districts, spelled))
             answers[value] = None
             used |= named
             told.append(named)
     # A district that is part of no answer must not go missing from the list.
     return list(answers) if used == set(spelled) else []
+
+
+def _filled_in(
+    rows: list[tuple[datetime.date, str, str]], given: str, known: str
+) -> str:
+    """``given`` with the ``known`` districts of the types it does not name."""
+    kinds: dict[str, set[str]] = {}
+    for _when, kind, group in rows:
+        if group:
+            kinds.setdefault(_key(group), set()).add(kind)
+
+    def of(name: str) -> set[str]:
+        return kinds.get(_key(re.sub(rf"^\s*{MIXED}\s*:", "", name)), set())
+
+    named = set().union(*(of(name) for name in given.split(";")))
+    added = [
+        name.strip() for name in known.split(";") if of(name) and not of(name) & named
+    ]
+    return "; ".join([given, *added])
+
+
+def _by_type(
+    given: Sequence[tuple[str, str]],
+    districts: Mapping[str, AbstractSet[str]],
+    spelled: Mapping[str, str],
+) -> str:
+    """A combined answer saying which waste type each name is for.
+
+    "Vegyes: A · Szelektív, Zöldhulladék: B", the mixed waste first. A type the
+    answer has no name of its own for goes to the name its table lists too.
+    """
+    said = {kind for kind, _name in given}
+    names = {_key(name): spelled[_key(name)] for _kind, name in given}
+    every = list(given) + [
+        (kind, name)
+        for kind, listed in districts.items()
+        if kind not in said
+        for name in listed
+        if _key(name) in names
+    ]
+    kinds: dict[str, list[str]] = {}
+    for kind, name in sorted(every, key=lambda item: (item[0] != MIXED, item[0])):
+        kinds.setdefault(names[_key(name)], []).append(kind)
+    return " · ".join(f"{', '.join(found)}: {name}" for name, found in kinds.items())
 
 
 def choose_districts(
@@ -9343,18 +9396,27 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                     "This town's district layout is not supported: " + reason + ".",
                 )
             chosen = (None if named_part else wanted) or document.street_district
+            # A street that tells some types only: the district given adds to it.
+            if chosen != document.street_district and document.street_district:
+                chosen = _filled_in(rows, str(chosen), document.street_district)
             if not chosen and document.needs_number and any(g for _d, _k, g in rows):
                 raise self._number_needed(street)
-            for when, kind, group in choose_districts(
-                rows,
-                _names_for(chosen, rows, document.silent, kinds_of),
-                self.district or "district",
-                # (Zones cannot be asked for without the parameter.)
-                document.silent
-                if (self.district or not document.zoned)
-                and (wanted or not document.optional_area)
-                else set(),
-            ):
+            try:
+                kept_rows = choose_districts(
+                    rows,
+                    _names_for(chosen, rows, document.silent, kinds_of),
+                    self.district or "district",
+                    # (Zones cannot be asked for without the parameter.)
+                    document.silent
+                    if (self.district or not document.zoned)
+                    and (wanted or not document.optional_area)
+                    else set(),
+                )
+            except SourceArgumentRequiredWithSuggestions:
+                if not wanted and document.street_district:
+                    self._ask_the_rest(rows, document.street_district)
+                raise
+            for when, kind, group in kept_rows:
                 if (when, kind, group) not in seen:
                     seen.add((when, kind, group))
                     events.append(IcsEvent(when, kind, None, group or None))
@@ -9385,6 +9447,19 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                 "between areas).",
             )
         return events
+
+    def _ask_the_rest(
+        self, rows: list[tuple[datetime.date, str, str]], known: str
+    ) -> None:
+        """Ask in one answer for all the types the street's districts leave open.
+
+        A list of one type's districts offers no value that would be enough.
+        """
+        names = {_key(name) for name in known.split(";")}
+        told = {kind for _when, kind, group in rows if _key(group) in names}
+        rest = [row for row in rows if row[2] and row[1] not in told]
+        if len({kind for _when, kind, _group in rest}) > 1:
+            choose_districts(rest, None, self.district or "district")
 
     def _number_needed(self, street: object) -> SourceArgumentException:
         if not self.house_number:

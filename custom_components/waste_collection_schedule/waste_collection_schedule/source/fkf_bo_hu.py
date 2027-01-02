@@ -1,9 +1,11 @@
-from typing import ClassVar, final
+import dataclasses
+from typing import Any, ClassVar, final
 
-from waste_collection_schedule import date_parsers, parsers
+from waste_collection_schedule import date_parsers, field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import boolean, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import boolean
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.service.OctoberCms import handler
 from waste_collection_schedule.transformers import RowTransformer
@@ -12,6 +14,12 @@ from waste_collection_schedule.transformers import RowTransformer
 # turns into a GET that answers the whole page instead of the handler's JSON.
 _URL = "https://mohubudapest.hu/hulladeknaptar-budaors"
 _PARTIAL = "ajax/budaorsResults"
+
+
+def _streets(response: Any, *_keys: Any, **_params: Any) -> list[str]:
+    options = parsers.HtmlParser('select[name="publicPlace"] option[value]')(response)
+    # The first option is "please choose" (its value is "false").
+    return [str(option["value"]) for option in options[1:]]
 
 
 @final
@@ -34,7 +42,10 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        street(),
+        # One level, and the source cannot do without it.
+        dataclasses.replace(
+            suggested_select(("street", field_terms.STREET)), required=True
+        ),
         # Kept so configurations that set it keep loading; certificates are
         # always verified now.
         boolean(
@@ -45,14 +56,18 @@ class Source(BaseSource):
         ),
     )
 
+    get_choices = SuggestedChoices(street=retrievers.Lookup(_URL, pick=_streets))
+
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter the street as the calendar's street list at "
+            "Choose your street from the list.\n\n"
+            "In YAML enter the street as the calendar's street list at "
             "https://www.mohubudapest.hu/hulladeknaptar-budaors writes it. "
             "`ssl_verify` is no longer used." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Az utcát úgy írd be, ahogy a "
+            "Válaszd ki a listából az utcádat.\n\n"
+            "YAML-ben az utcát úgy írd be, ahogy a "
             "https://www.mohubudapest.hu/hulladeknaptar-budaors oldalon lévő naptár "
             "utcalistájában szerepel. Az `ssl_verify` beállítást a forrás már nem "
             "használja." + PROVIDER_FINDER["hu"]

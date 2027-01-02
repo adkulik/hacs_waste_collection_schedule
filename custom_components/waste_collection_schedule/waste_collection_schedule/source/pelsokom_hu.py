@@ -31,10 +31,13 @@ import re
 from typing import Any, ClassVar, NamedTuple, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import (
+    PagedNames,
+    suggested_select,
+)
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFound,
     SourceArgumentNotFoundWithSuggestions,
@@ -42,6 +45,7 @@ from waste_collection_schedule.exceptions import (
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service import PelsoBulky as bulky
 from waste_collection_schedule.service.HuBulkyDays import BULKY
+from waste_collection_schedule.service.HuTypedLevels import SuggestedChoicesOrTyped
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
@@ -70,9 +74,8 @@ def _index_page(response: Any, *_keys: Any, **_params: Any) -> str:
     raise ValueError(f"no calendar page linked on {response.url}")
 
 
-def _listings(response: Any, *_keys: Any, **params: Any) -> list[str]:
-    """The lists holding the settlement's initial, from this year on."""
-    wanted = lookups.normalize_loose(params.get("municipality") or "")
+def _lists_by_year(response: Any) -> dict[int, dict[tuple[str, str], str]]:
+    """The lists the page links: ``{year: {(first, last initial): url}}``."""
     by_year: dict[int, dict[tuple[str, str], str]] = {}
     for anchor in parsers.HtmlParser("a[href]")(response):
         url = urljoin(str(response.url), str(anchor["href"]))
@@ -82,6 +85,13 @@ def _listings(response: Any, *_keys: Any, **params: Any) -> list[str]:
             by_year.setdefault(int(listing[1]), {}).setdefault(letters, url)
     if not by_year:
         raise ValueError(f"no settlement list linked on {response.url}")
+    return by_year
+
+
+def _listings(response: Any, *_keys: Any, **params: Any) -> list[str]:
+    """The lists holding the settlement's initial, from this year on."""
+    wanted = lookups.normalize_loose(params.get("municipality") or "")
+    by_year = _lists_by_year(response)
     this_year = datetime.date.today().year
     years = [year for year in sorted(by_year) if year >= this_year] or [max(by_year)]
     found = [
@@ -169,7 +179,34 @@ _CALENDARS = retrievers.FanOutRetriever(
 )
 
 
+# Every list of the newest year, for the form's drop-down.
+_NEWEST_LISTS = retrievers.Chain(
+    retrievers.Lookup(_HOME_URL, pick=_index_page),
+    retrievers.Lookup(
+        lambda index, **_: index,
+        pick=lambda response, *_keys, **_params: list(
+            max(_lists_by_year(response).items())[1].values()
+        ),
+    ),
+)
+
+
+def _page_of_names(response: Any) -> tuple[tuple[str, ...], str | None]:
+    """One page of a list: its settlements and the next page."""
+    page = _settlement(response, None, None)
+    return page.names, page.next_page
+
+
 _RETRIEVE = retrievers.Together(_CALENDARS, bulky.LIST)
+
+
+# The street only picks the bulky waste day of these: it is typed in the form.
+_TYPED_STREETS = (
+    "Balatonboglár",
+    "Balatonfenyves",
+    "Balatonkeresztúr",
+    "Balatonlelle",
+)
 
 
 @final
@@ -206,11 +243,28 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoicesOrTyped(
+        typed={"street": _TYPED_STREETS},
+        municipality=PagedNames(
+            lambda source: _NEWEST_LISTS(source)[1],
+            pick=_page_of_names,
+        ),
+    )
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as named in the settlement lists under "
+            "Choose your settlement, and your district where it is asked, from the lists."
+            " Choose '–' to leave the district out: the mixed waste dates are then "
+            "missing. In Balatonboglár, Balatonfenyves, Balatonkeresztúr and Balatonlelle"
+            " type the street for the bulky waste day.\n\n"
+            "In YAML enter your settlement as named in the settlement lists under "
             "'Hulladékgyűjtési naptárak' on https://pelsokom.hu (accents "
             "optional, e.g. 'Andocs'). Lake shore calendars list mixed waste days "
             "by season; every weekday listed is included. For Balatonboglár, "
@@ -225,7 +279,11 @@ class Source(BaseSource):
             "gets no day." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://pelsokom.hu oldalon a "
+            "Válaszd ki a listákból a településedet, és ahol kéri, a körzetedet is. A „–”"
+            " kihagyja a körzetet: ekkor a vegyes hulladék dátumai hiányoznak. "
+            "Balatonbogláron, Balatonfenyvesen, Balatonkeresztúron és Balatonlellén a "
+            "lomtalanítás napjához az utcát be kell írni.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://pelsokom.hu oldalon a "
             "„Hulladékgyűjtési naptárak” alatti listákban szerepel (az ékezetek "
             "elhagyhatók), például „Andocs”. A Balaton-parti naptárak évszakonként "
             "adják meg a vegyes hulladék napjait; a forrás minden felsorolt napot "

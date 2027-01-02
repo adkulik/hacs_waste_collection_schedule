@@ -14,6 +14,10 @@ wizard, so the source declares nothing twice::
     )
     get_choices = SuggestedChoices()
 
+Where no error of the source names every value of a field, the field is read
+from a declared request instead: ``SuggestedChoices(street=Lookup(...))``, or
+:class:`PagedNames` for an index spread over several pages.
+
 The params stay the same, so existing configurations and YAML are not affected.
 """
 
@@ -26,6 +30,7 @@ from dataclasses import replace
 from functools import partial
 from typing import Any
 
+from waste_collection_schedule import retrievers
 from waste_collection_schedule.config_params import ConfigParam, cascading_select
 from waste_collection_schedule.exceptions import (
     SourceArgumentException,
@@ -34,8 +39,9 @@ from waste_collection_schedule.exceptions import (
 from waste_collection_schedule.field_terms import FieldTerm
 from waste_collection_schedule.lookups import normalize_text
 
-# A value no provider lists.
-_UNKNOWN = "qzxqzx"
+# A value no provider lists. A source that ignores a value it does not need may
+# compare with it, to name its values for the form all the same.
+UNKNOWN = "qzxqzx"
 
 # The option that leaves a level out. The wizard asks for an answer to every level
 # it shows, and a source may work without one of them.
@@ -43,6 +49,20 @@ NOT_GIVEN = "–"
 
 # Walks through a form kept between two of its steps (an abandoned one stays).
 _MAX_WALKS = 4
+
+
+class Labelled(str):
+    """A suggested value that the form shows as ``label``.
+
+    It is the value itself everywhere else (error messages, configurations).
+    """
+
+    label: str
+
+    def __new__(cls, value: str, label: str) -> Labelled:
+        made = super().__new__(cls, value)
+        made.label = label
+        return made
 
 
 def suggested_select(*levels: str | tuple[str, str | FieldTerm]) -> ConfigParam:
@@ -53,6 +73,43 @@ def suggested_select(*levels: str | tuple[str, str | FieldTerm]) -> ConfigParam:
         return None if value == NOT_GIVEN else value
 
     return replace(param, coercions=dict.fromkeys(param.fields, given))
+
+
+class PagedNames:
+    """Every name on an index the provider spreads over several pages.
+
+    Args:
+        start: ``callable(source) -> urls`` of the first page of each index (a
+            ``Lookup`` or ``Chain`` does).
+        pick: ``callable(response) -> (names, next page's URL or None)``.
+    """
+
+    # An index that links back to itself must not hang the form.
+    _MAX_PAGES = 50
+
+    def __init__(
+        self,
+        start: Callable[[Any], Iterable[str]],
+        pick: Callable[[Any], tuple[Iterable[str], str | None]],
+    ) -> None:
+        self._start = start
+        self._pick = pick
+        self._page = retrievers.Request(lambda url, **_: url)
+
+    def __call__(self, source: Any) -> list[str]:
+        waiting = list(self._start(source))
+        read: set[str] = set()
+        found: list[str] = []
+        while waiting and len(read) < self._MAX_PAGES:
+            url = waiting.pop(0)
+            if url in read:
+                continue
+            read.add(url)
+            names, following = self._pick(self._page(source, url))
+            found.extend(names)
+            if following:
+                waiting.append(following)
+        return found
 
 
 def _natural(value: object) -> list[tuple[int, int, str]]:
@@ -105,25 +162,37 @@ class SuggestedChoices:
     the source does not ask about has no options and is skipped by the wizard;
     one it works without can be answered with :data:`NOT_GIVEN`. Any other
     failure (the provider is down) is left to the config flow, which falls back
-    to text fields.
+    to text fields. A :class:`Labelled` suggestion is offered as a
+    ``(label, value)`` pair.
 
     Args:
         offers: values the source accepts in one settlement without suggesting
             them there: ``{"district": {"Eger": ["társasházas"]}}``. The level
             can be left out.
+        settled_by: for a field that is another way to say what an earlier one
+            does, that earlier field: ``{"district": "street"}`` asks for the
+            district only where the street given does not tell it.
+        lists: for a field whose errors do not name every value, a ``Lookup``
+            (or ``callable(source) -> names``) that reads them; the source
+            passed to it carries the levels chosen so far as its ``params``.
     """
 
     def __init__(
-        self, offers: Mapping[str, Mapping[str, Iterable[str]]] | None = None
+        self,
+        offers: Mapping[str, Mapping[str, Iterable[str]]] | None = None,
+        settled_by: Mapping[str, str] | None = None,
+        **lists: Callable[[Any], Iterable[str]],
     ) -> None:
         self._offers = offers or {}
+        self._settled_by = settled_by or {}
+        self._lists = lists
         # The downloads of each walk, by the step it has answered last. A step takes
         # them out while it runs, so two walks never use the same ones at once.
         self._walks: dict[tuple, dict[str, _Remembering]] = {}
 
     def __get__(
         self, instance: object, owner: type
-    ) -> Callable[[str, dict[str, str]], list[str]]:
+    ) -> Callable[[str, dict[str, str]], list[str | tuple[str, str]]]:
         return partial(self._choices, owner)
 
     def _error(
@@ -142,7 +211,7 @@ class SuggestedChoices:
 
     def _choices(
         self, source_cls: Any, field: str, selections: Mapping[str, Any]
-    ) -> list[str]:
+    ) -> list[str | tuple[str, str]]:
         params = {
             key: value
             for key, value in selections.items()
@@ -176,19 +245,37 @@ class SuggestedChoices:
         params: dict[str, Any],
         levels: list[str],
         walk: dict[str, _Remembering],
-    ) -> list[str]:
+    ) -> list[str | tuple[str, str]]:
         if offered := self._offers.get(field, {}).get(str(params.get(levels[0], ""))):
             return [NOT_GIVEN, *offered]
 
-        def named(error: SourceArgumentException | None) -> list[str]:
+        if lists := self._lists.get(field):
+            names = lists(retrievers.detached_source(params))
+            options: list[str | tuple[str, str]] = [
+                *sorted({str(name) for name in names}, key=_natural)
+            ]
+            if not options and field == levels[0]:
+                raise ValueError(f"{source_cls.__name__} lists no {field}")
+            return options
+
+        def named(
+            error: SourceArgumentException | None,
+        ) -> list[str | tuple[str, str]]:
             if not isinstance(error, SourceArgumentSuggestionsExceptionBase):
                 return []
             if error.argument != field:
                 return []
-            return sorted({str(s) for s in error.suggestions}, key=_natural)
+            labels = {
+                str(s): s.label if isinstance(s, Labelled) else None
+                for s in error.suggestions
+            }
+            return [
+                (label, value) if (label := labels[value]) else value
+                for value in sorted(labels, key=_natural)
+            ]
 
         if field == levels[0]:
-            options = named(self._error(source_cls, {**params, field: _UNKNOWN}, walk))
+            options = named(self._error(source_cls, {**params, field: UNKNOWN}, walk))
             if not options:
                 # Without it nothing can be asked: the form takes it as text.
                 raise ValueError(f"{source_cls.__name__} names no {field}")
@@ -196,7 +283,9 @@ class SuggestedChoices:
         without = self._error(source_cls, params, walk)
         if options := named(without):
             return options
-        options = named(self._error(source_cls, {**params, field: _UNKNOWN}, walk))
+        if without is None and self._settled_by.get(field) in params:
+            return []
+        options = named(self._error(source_cls, {**params, field: UNKNOWN}, walk))
         later = levels[levels.index(field) + 1 :]
         if options and (without is None or without.argument in later):
             return [NOT_GIVEN, *options]

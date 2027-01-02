@@ -36,6 +36,7 @@ from waste_collection_schedule import (
 )
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
+    SourceArgumentRequiredWithSuggestions,
 )
 from waste_collection_schedule.parsers import PdfRow, PdfWord
 from waste_collection_schedule.response_shape import ResponseShapeError
@@ -5353,6 +5354,41 @@ def test_stkh_mixed_list_reads_the_first_column_of_days() -> None:
     second = read_calendar(PdfWordLayout([], words, []), 2027, 7)
     halves = [sorted(_weekly_dates(half, "Fő tér")) for half in (first, second)]
     assert (halves[0][-1], halves[1][0]) == (D(2027, 6, 24), D(2027, 7, 1))
+
+
+def test_grid_district_given_adds_to_what_the_street_tells() -> None:
+    from waste_collection_schedule.service import HuCalendarGrid as grid
+
+    day = datetime.date(2027, 1, 4)
+    rows = [
+        (day, grid.MIXED, "K-1"),
+        (day, grid.SELECTIVE, "Sz1"),
+        (day, grid.SELECTIVE, "Sz2"),
+    ]
+    assert grid._filled_in(rows, "K-1", "Sz1") == "K-1; Sz1"
+    # The district given wins over the street's of the same waste type.
+    assert grid._filled_in(rows, "Vegyes: K-1; Sz2", "Sz1") == "Vegyes: K-1; Sz2"
+
+
+def test_grid_types_a_street_leaves_open_are_asked_in_one_answer() -> None:
+    from waste_collection_schedule.service import HuCalendarGrid as grid
+
+    day = datetime.date(2027, 1, 4)
+    rows = [
+        (day, grid.MIXED, "K-1"),
+        (day, grid.SELECTIVE, "Sz1"),
+        (day, grid.GREEN, "Z1"),
+    ]
+    with pytest.raises(SourceArgumentRequiredWithSuggestions) as error:
+        grid.GridCalendarParser()._ask_the_rest(rows, "Z1")
+    assert list(error.value.suggestions) == ["Sz1; K-1"]
+
+
+def test_grid_the_small_trucks_streets_are_listed_whole() -> None:
+    from waste_collection_schedule.service import HuCalendarGrid as grid
+
+    label = grid._LIST_LABEL.match("KEDD – kisautós terület: Akácos utca, Zug utca,")
+    assert label and label["day"] == "KEDD"
 
 
 def test_stkh_dated_mixed_waste_is_never_filled_in_by_weekday() -> None:
