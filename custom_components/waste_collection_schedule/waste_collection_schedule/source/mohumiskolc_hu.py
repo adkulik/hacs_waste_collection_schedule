@@ -45,10 +45,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -153,11 +153,21 @@ class Source(BaseSource):
         "Unknown street": {"municipality": "Abasár", "street": "Nincsilyen utca"},
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on the current year's "
+            "Choose your settlement and, where you are asked, your district and "
+            "street from the lists. Choose '–' to leave the street out: the mixed "
+            "waste dates are then missing.\n\n"
+            "In YAML enter your settlement as listed on the current year's "
             "'hulladéknaptárak' page of https://mohumiskolc.hu (accents "
             "optional, e.g. 'Visonta'). Mátrafüred and Mátraháza have their own "
             "calendars: 'Gyöngyös-Mátrafüred', 'Gyöngyös-Mátraháza'. For the "
@@ -177,7 +187,10 @@ class Source(BaseSource):
             "still being agreed, so there are none." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://mohumiskolc.hu oldalon, az idei "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. A „–” kihagyja az utcát: ekkor a vegyes hulladék napjai "
+            "nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://mohumiskolc.hu oldalon, az idei "
             "„hulladéknaptárak” oldalon szerepel (az ékezetek elhagyhatók), például "
             "„Visonta”. Mátrafürednek és Mátraházának saját naptára van: "
             "„Gyöngyös-Mátrafüred”, „Gyöngyös-Mátraháza”. Gyöngyös városnál a "

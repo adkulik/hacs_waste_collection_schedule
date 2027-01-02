@@ -30,10 +30,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import SourceArgumentException
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -90,7 +90,13 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
             add(anchor.get_text(" ", strip=True), year[1], anchor["href"])
     if not found:
         raise ValueError(f"no waste calendar linked on {response.url}")
-    urls = grid.current_calendars(found, wanted)
+    # The seat is rejected above, so it is not offered either.
+    offered = {
+        name: years
+        for name, years in found.items()
+        if lookups.normalize_loose(name) not in _NO_DATES
+    }
+    urls = grid.current_calendars(offered, wanted)
     town = _STREET_TOWNS.get(lookups.normalize_loose(wanted))
     if params.get("street") and town:
         urls.append(_STREET_PAGE.format(town))
@@ -128,11 +134,21 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
+            "Choose your settlement and, in Csorna, Levél and Rajka, your street "
+            "from the lists. Choose '–' to leave the street out: the mixed waste "
+            "dates are then missing.\n\n"
+            "In YAML enter your settlement as listed on "
             "https://kisalfoldikhk.hu/hulladeknaptarak/ (accents optional, e.g. "
             "'Acsalag'). Leave 'District' empty: no calendar published now needs "
             "it. Mosonmagyaróvár is not supported: its calendar prints no dates. In "
@@ -142,7 +158,10 @@ class Source(BaseSource):
             "mixed waste is returned." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, Csornán, Levélen és Rajkán pedig "
+            "az utcádat is. A „–” kihagyja az utcát: ekkor a vegyes hulladék napjai "
+            "nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://kisalfoldikhk.hu/hulladeknaptarak/ oldalon szerepel (az ékezetek "
             "elhagyhatók), például „Acsalag”. A „Körzet” mezőt hagyd üresen, a most "
             "közzétett naptárak egyikéhez sem kell. Mosonmagyaróvárt a forrás nem "

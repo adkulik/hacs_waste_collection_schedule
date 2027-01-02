@@ -12,8 +12,8 @@ from bs4 import BeautifulSoup
 from waste_collection_schedule import recurrence
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.exceptions import (
-    SourceArgumentNotFound,
     SourceArgumentNotFoundWithSuggestions,
+    SourceArgumentRequiredWithSuggestions,
 )
 from waste_collection_schedule.parsers import Parser
 from waste_collection_schedule.preprocessors import Schedule
@@ -84,7 +84,7 @@ def _holidays(page: str, years: range) -> dict[date, date]:
 class _CalendarClient:
     _session: Any
 
-    def __init__(self, street: str):
+    def __init__(self, street: str | None = None):
         self._street = street
 
     def _get_streets(self) -> Any:
@@ -120,6 +120,10 @@ class _CalendarClient:
         if not match:
             raise ValueError("Could not find street data on the AKSD calendar page")
         streets = json.loads(match.group(1))
+        if not self._street:
+            raise SourceArgumentRequiredWithSuggestions(
+                "street", "choose one", sorted({s["label"] for s in streets})
+            )
         wanted = _normalize(self._street)
         # Some streets differ only in accents: the exact label comes first.
         exact = unicodedata.normalize("NFC", self._street.strip().lower())
@@ -147,11 +151,11 @@ class _CalendarClient:
                     if wanted and wanted in _normalize(s["label"])
                 }
             )
-            if suggestions:
-                raise SourceArgumentNotFoundWithSuggestions(
-                    "street", self._street, suggestions[:20]
-                )
-            raise SourceArgumentNotFound("street", self._street)
+            raise SourceArgumentNotFoundWithSuggestions(
+                "street",
+                self._street,
+                suggestions[:20] or sorted({s["label"] for s in streets}),
+            )
         today = date.today()
         until = today + timedelta(days=DAYS_AHEAD - 1)
         holidays = _holidays(

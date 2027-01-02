@@ -30,10 +30,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import unquote, urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -145,11 +145,19 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under 'Hulladékszállítási naptár' > "
+            "Choose your settlement from the list and, for the town of Kaposvár, "
+            "your street too.\n\n"
+            "In YAML enter your settlement as listed under 'Hulladékszállítási naptár' > "
             "'Kaposvár Régió' on https://www.khg.hu (accents optional, e.g. "
             "'Hőgyész'), and leave 'Street' empty. For the town of Kaposvár enter "
             "'Kaposvár' and also your street as listed under 'Kaposvár 2027' in "
@@ -162,7 +170,8 @@ class Source(BaseSource):
             "There is none for the town of Kaposvár." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://www.khg.hu oldalon a "
+            "Válaszd ki a listából a településedet, Kaposváron pedig az utcádat is.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://www.khg.hu oldalon a "
             "„Hulladékszállítási naptár” > „Kaposvár Régió” alatt szerepel (az "
             "ékezetek elhagyhatók), például „Hőgyész”, az „Utca” mezőt pedig hagyd "
             "üresen. Kaposváron településnek azt írd be: „Kaposvár”, és add meg az "

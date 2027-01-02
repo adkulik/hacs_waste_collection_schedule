@@ -26,10 +26,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import (
     SourceArgumentRequiredWithSuggestions,
 )
@@ -43,6 +43,15 @@ _FILE_NAME = re.compile(
     r"/(?:\d{4}_)?([^/_]+)(?:_([^/]+?))?_Hulladeknaptar(20\d\d)[^/]*\.pdf$",
     re.IGNORECASE,
 )
+# The file names have no accents; the lists offer the names as written.
+_ACCENTED = {
+    "Bakonykoppany": "Bakonykoppány",
+    "Bakonyszucs": "Bakonyszücs",
+    "Papa": "Pápa",
+    "Borsosgyor": "Borsosgyőr",
+    "Kettornyulak": "Kéttornyúlak",
+    "Tapolcafo": "Tapolcafő",
+}
 
 
 def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
@@ -54,7 +63,9 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
         if named:
             part = (named[2] or "").replace("_", " ")
             url = urljoin(str(response.url), address)
-            years = found.setdefault(named[1], {}).setdefault(part, {})
+            town = _ACCENTED.get(named[1], named[1])
+            part = _ACCENTED.get(part, part)
+            years = found.setdefault(town, {}).setdefault(part, {})
             years.setdefault(int(named[3]), url)
     if not found:
         raise ValueError(f"no waste calendar embedded on {response.url}")
@@ -127,11 +138,19 @@ class Source(BaseSource):
         "Pápa without district": {"municipality": "Pápa"},
     }
 
-    PARAMS = (municipality(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement: 'Bakonykoppány', 'Bakonyszücs' or 'Pápa' "
+            "Choose your settlement and, for Pápa, your outer district from the "
+            "lists.\n\n"
+            "In YAML enter your settlement: 'Bakonykoppány', 'Bakonyszücs' or 'Pápa' "
             "(accents optional). For Pápa also enter the outer district in "
             "'District': 'Borsosgyőr', 'Kéttornyúlak' or 'Tapolcafő'. The town "
             "of Pápa itself is not supported: its calendar on "
@@ -139,7 +158,9 @@ class Source(BaseSource):
             "collection weeks, the day depending on the street." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Írd be a települést: „Bakonykoppány”, „Bakonyszücs” vagy „Pápa” (az "
+            "Válaszd ki a listákból a településedet, Pápánál pedig a külső "
+            "városrészt is.\n\n"
+            "YAML-ben ezt a települést írd be: „Bakonykoppány”, „Bakonyszücs” vagy „Pápa” (az "
             "ékezetek elhagyhatók). Pápánál a „Körzet” mezőbe a külső városrészt is "
             "írd be: „Borsosgyőr”, „Kéttornyúlak” vagy „Tapolcafő”. Magát Pápa "
             "városát a forrás nem kezeli: a "

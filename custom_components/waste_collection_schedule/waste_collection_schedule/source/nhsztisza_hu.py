@@ -53,15 +53,11 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    house_number,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -251,15 +247,22 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
         house_number(optional=True),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed in the 'Településválasztó' selector "
+            "Choose your settlement and, where you are asked, your district and "
+            "street from the lists; an outlying part that is not listed can be typed "
+            "in. Choose '–' to leave the street out: where the mixed waste day "
+            "depends on it, those dates are then missing.\n\n"
+            "In YAML enter your settlement as listed in the 'Településválasztó' selector "
             "on https://www.nhsztisza.hu (accents optional, e.g. 'Tiszaigar'). An "
             "outlying part with its own calendar is entered as the settlement, "
             "as its calendar link names it (e.g. 'Tiszafüred-Örvény', "
@@ -279,7 +282,10 @@ class Source(BaseSource):
             "Tiszacsege, Füzesabony), enter 'Street' exactly as printed in the "
             "'Utcajegyzék' linked on your settlement page (e.g. Abádszalók "
             "'Ady Endre') to get the mixed waste dates. The lists are undated "
-            "documents of the provider. From 2027 Fegyvernek's Monday streets "
+            "documents of the provider. Some streets get no mixed waste dates even "
+            "when entered: those the list splits by house number or puts under two "
+            "days, and in Kunhegyes those in the middle column, which has no day "
+            "above it. From 2027 Fegyvernek's Monday streets "
             "are collected on Friday, as the calendar states. From 2027 the streets "
             "of Tiszacsege and Kunhegyes that the provider's news moves to Monday "
             "and Friday get those days."
@@ -288,7 +294,11 @@ class Source(BaseSource):
             "provider prints it as the expected day." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://www.nhsztisza.hu oldal "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is; a listából hiányzó külső településrészt be is írhatod. "
+            "A „–” kihagyja az utcát: ahol a vegyes hulladék napja ettől függ, ott "
+            "ezek a napok nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://www.nhsztisza.hu oldal "
             "„Településválasztó” listájában szerepel (az ékezetek elhagyhatók), "
             "például „Tiszaigar”. Ha egy külső településrésznek saját naptára van, "
             "azt írd be településként, ahogy a naptár linkjén áll, például "
@@ -307,7 +317,9 @@ class Source(BaseSource):
             "több napot ír (például Abádszalók, Tiszacsege, Füzesabony), a dátumokhoz "
             "az „Utca” mezőt pontosan úgy töltsd ki, ahogy a településed oldalán lévő "
             "„Utcajegyzék” írja, például Abádszalókon „Ady Endre”. Ezeken a listákon "
-            "nincs dátum. Fegyverneken a hétfői utcákból 2027-től pénteken "
+            "nincs dátum. Egyes utcák beírva sem kapnak vegyes dátumot: amelyeket a jegyzék "
+            "házszám szerint megoszt vagy két napnál is felsorol, Kunhegyesen pedig a "
+            "középső oszlop utcái, amely fölött nincs nap. Fegyverneken a hétfői utcákból 2027-től pénteken "
             "szállítanak, ahogy a naptár írja. Tiszacsege és Kunhegyes azon "
             "utcáiban, amelyekről a szolgáltató híre ürítési nap változást ír, "
             "2027-től az új nap érvényes."

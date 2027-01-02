@@ -18,13 +18,20 @@ from __future__ import annotations
 import re
 from typing import Any, ClassVar, final
 
-from waste_collection_schedule import date_parsers, lookups, parsers, retrievers
+from waste_collection_schedule import (
+    date_parsers,
+    field_terms,
+    lookups,
+    parsers,
+    retrievers,
+)
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import house_number, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentNotFoundWithSuggestions,
+    SourceArgumentRequiredWithSuggestions,
 )
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import RowTransformer
@@ -42,6 +49,8 @@ _TYPE_MAP = {
 
 def _named(names: list[str], value: Any, argument: str) -> str:
     """The provider's spelling of ``value``: exact first, then accent-less."""
+    if value in (None, ""):
+        raise SourceArgumentRequiredWithSuggestions(argument, "choose one", names)
     listed = {name: name for name in names}
     for name in names:
         if lookups.normalize_text(name) == lookups.normalize_text(value):
@@ -51,11 +60,13 @@ def _named(names: list[str], value: Any, argument: str) -> str:
     )
 
 
-def _settlement(response: Any, *_keys: Any, municipality: str, **_params: Any) -> str:
+def _settlement(
+    response: Any, *_keys: Any, municipality: Any = None, **_params: Any
+) -> str:
     return _named(response.json()["data"], municipality, "municipality")
 
 
-def _street(response: Any, *_keys: Any, street: str, **_params: Any) -> str:
+def _street(response: Any, *_keys: Any, street: Any = None, **_params: Any) -> str:
     return _named(response.json()["data"], street, "street")
 
 
@@ -64,7 +75,9 @@ def _house_key(value: Any) -> str:
     return re.sub(r"[\s.]+", "", str(value)).casefold()
 
 
-def _place_code(response: Any, *_keys: Any, house_number: Any, **_params: Any) -> int:
+def _place_code(
+    response: Any, *_keys: Any, house_number: Any = None, **_params: Any
+) -> int:
     """The collection-point code of the house number.
 
     A number listed twice on a street is told apart by its address type, as
@@ -80,6 +93,8 @@ def _place_code(response: Any, *_keys: Any, house_number: Any, **_params: Any) -
             label = f"{number} - {house['address_type']['hu']}"
             repeated.setdefault(_house_key(number), []).append(label)
         codes.setdefault(label, house["local_account_place_code"])
+    if house_number in (None, ""):
+        raise SourceArgumentRequiredWithSuggestions("house_number", "choose one", codes)
     wanted = _house_key(house_number)
     for label, code in codes.items():
         if _house_key(label) == wanted:
@@ -141,18 +156,27 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), street(), house_number())
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+            ("house_number", field_terms.HOUSE_NUMBER),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Look up your address on https://mirehu.bluespot.hu/waste_calendar and "
-            "enter the settlement, the street (with its type, e.g. 'Akác utca') "
+            "Choose your settlement, street and house number from the lists.\n\n"
+            "In YAML look up your address on "
+            "https://mirehu.bluespot.hu/waste_calendar and enter the settlement, the street (with its type, e.g. 'Akác utca') "
             "and the house number as offered there. Accents are optional for the "
             "settlement and the street; the house number must be one of the listed "
             "values (e.g. '12', '104-108', '135/1')." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Keresd meg a címedet a https://mirehu.bluespot.hu/waste_calendar "
+            "Válaszd ki a listákból a településedet, az utcádat és a házszámodat.\n\n"
+            "YAML-ben keresd meg a címedet a https://mirehu.bluespot.hu/waste_calendar "
             "oldalon, és írd be a települést, az utcát (a típusával együtt, például "
             "„Akác utca”) és a házszámot úgy, ahogy ott felkínálja. A településnél és "
             "az utcánál az ékezetek elhagyhatók. A házszám csak a listában szereplő "

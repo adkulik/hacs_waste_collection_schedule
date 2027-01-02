@@ -107,6 +107,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import unquote, urlsplit
 
 from waste_collection_schedule import lookups, parsers, recurrence
+from waste_collection_schedule.choices import Labelled
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentException,
@@ -8536,11 +8537,37 @@ def _complete_districts(
                 )
             )
         if complete(value):
+            value = Labelled(value, _by_type(given, districts, spelled))
             answers[value] = None
             used |= named
             told.append(named)
     # A district that is part of no answer must not go missing from the list.
     return list(answers) if used == set(spelled) else []
+
+
+def _by_type(
+    given: Sequence[tuple[str, str]],
+    districts: Mapping[str, AbstractSet[str]],
+    spelled: Mapping[str, str],
+) -> str:
+    """A combined answer saying which waste type each name is for.
+
+    "Vegyes: A · Szelektív, Zöldhulladék: B", the mixed waste first. A type the
+    answer has no name of its own for goes to the name its table lists too.
+    """
+    said = {kind for kind, _name in given}
+    names = {_key(name): spelled[_key(name)] for _kind, name in given}
+    every = list(given) + [
+        (kind, name)
+        for kind, listed in districts.items()
+        if kind not in said
+        for name in listed
+        if _key(name) in names
+    ]
+    kinds: dict[str, list[str]] = {}
+    for kind, name in sorted(every, key=lambda item: (item[0] != MIXED, item[0])):
+        kinds.setdefault(names[_key(name)], []).append(kind)
+    return " · ".join(f"{', '.join(found)}: {name}" for name, found in kinds.items())
 
 
 def choose_districts(

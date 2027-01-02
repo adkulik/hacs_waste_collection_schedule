@@ -29,10 +29,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuDayGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -116,18 +116,28 @@ class Source(BaseSource):
         "Marcali without district": {"municipality": "Marcali"},
     }
 
-    PARAMS = (municipality(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under 'Gyűjtési naptárak' on "
+            "Choose your settlement and, in Marcali, your district from the lists."
+            "\n\n"
+            "In YAML enter your settlement as listed under 'Gyűjtési naptárak' on "
             "https://mtksz.hu (accents optional, e.g. 'Kéthely'). Leave 'District' "
             "empty except in Marcali: there enter the mark of your mixed waste days, "
             "'T' (blocks of flats, Monday and Friday), '1' (Tuesday), '2' "
             "(Wednesday) or '3' (Thursday)." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://mtksz.hu oldalon a „Gyűjtési "
+            "Válaszd ki a listákból a településedet, Marcaliban pedig a körzetedet is."
+            "\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://mtksz.hu oldalon a „Gyűjtési "
             "naptárak” alatt szerepel (az ékezetek elhagyhatók), például „Kéthely”. "
             "A „Körzet” mezőt csak Marcaliban töltsd ki, a vegyes hulladék napjának "
             "jelével: „T” (társasház, hétfő és péntek), „1” (kedd), „2” (szerda) "

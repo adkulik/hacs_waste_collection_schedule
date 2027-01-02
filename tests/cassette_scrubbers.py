@@ -1502,10 +1502,51 @@ SCRUBBERS: dict[str, Scrubber] = {
     "zgkim_golina_pl": _gelbe_tonne_muenchen_west_de,
 }
 
+
+def _aksd_hu_choices(
+    interactions: list[dict], args: dict[str, Any], today: str
+) -> None:
+    """Keep the street names; drop the rest of the pages and the cookies.
+
+    The session cookie names the recording machine's address.
+    """
+    _without_response_cookies(interactions, args, today)
+    pattern = re.compile(r"const wasteCalendarStreets = (\[.*?\]);\s*\n", re.S)
+    for interaction in interactions:
+        text = base64.b64decode(interaction["content_b64"]).decode("utf-8")
+        match = pattern.search(text)
+        kept = ""
+        if match:
+            streets = [
+                {"label": street["label"], "options": {}}
+                for street in json.loads(match.group(1))
+            ]
+            names = json.dumps(streets, ensure_ascii=False)
+            kept = f"const wasteCalendarStreets = {names};\n"
+        interaction["content_b64"] = base64.b64encode(kept.encode()).decode()
+
+
+def _kozszolg_hu_choices(
+    interactions: list[dict], args: dict[str, Any], today: str
+) -> None:
+    """Keep the calendar frames of the page and nothing else of it."""
+    _without_response_cookies(interactions, args, today)
+    frames = re.compile(r"<iframe\b[^>]*Hulladeknaptar[^>]*>", re.I)
+    for interaction in interactions:
+        if not interaction["url"].endswith("/hulladekgyujtes-szallitas"):
+            continue
+        text = base64.b64decode(interaction["content_b64"]).decode("utf-8")
+        # (An iframe left open would swallow the next one.)
+        kept = "\n".join(f"{frame}</iframe>" for frame in frames.findall(text))
+        interaction["content_b64"] = base64.b64encode(kept.encode()).decode()
+
+
 CHOICE_SCRUBBERS = {
     "rlk_abfall_de": _rlk_abfall_de,
     "luxembourg_lu": _luxembourg_lu_choices,
     "gelbe_tonne_muenchen_west_de": _gelbe_tonne_muenchen_west_de,
+    "aksd_hu": _aksd_hu_choices,
+    "kozszolg_hu": _kozszolg_hu_choices,
 }
 
 

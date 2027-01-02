@@ -1,0 +1,41 @@
+{
+  "recorded_at": "2027-01-02",
+  "interactions": [
+    {
+      "key": "GET https://www.kozszolg.hu/index.php/hulladekgyujtes-szallitas ",
+      "method": "GET",
+      "url": "https://www.kozszolg.hu/index.php/hulladekgyujtes-szallitas",
+      "final_url": "https://www.kozszolg.hu/index.php/hulladekgyujtes-szallitas",
+      "body": "",
+      "status": 200,
+      "encoding": "utf-8",
+      "headers": {
+        "connection": "close",
+        "transfer-encoding": "chunked",
+        "cache-control": "no-store, no-cache, must-revalidate, post-check=0, pre-check=0",
+        "content-type": "text/html; charset=utf-8",
+        "cross-origin-opener-policy": "same-origin-allow-popups",
+        "date": "Sat, 02 Jan 2027 09:40:13 GMT",
+        "expires": "Wed, 17 Aug 2005 00:00:00 GMT",
+        "last-modified": "Sat, 02 Jan 2027 09:40:13 GMT",
+        "pragma": "no-cache",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "server": "Apache",
+        "server-timing": "0Load;dur=6.218910;desc=\"Load\", 2Initialise;dur=2.924919;desc=\"Initialise\", 3Route;dur=2.132177;desc=\"Route\", 11RenderComponentcomcontent;dur=93.806028;desc=\"RenderComponent com_content\", 12Dispatch;dur=0.328064;desc=\"Dispatch\", 13Render;dur=22.137880;desc=\"Render\", Modules;dur=0;desc=\"Modules\", Access;dur=1.9850730895996;desc=\"Access\"",
+        "vary": "User-Agent",
+        "x-frame-options": "SAMEORIGIN"
+      },
+      "content_b64": "PGlmcmFtZSBzcmM9Ii9pbWFnZXMvbW9odS9odWxsbmFwdGFyLzg1MDBfUGFwYV9IdWxsYWRla25hcHRhcjIwMjZ2Mi5wZGYiIHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjYwMHB4Ij48L2lmcmFtZT4KPGlmcmFtZSBzcmM9Ii9pbWFnZXMvbW9odS9odWxsbmFwdGFyLzg1MTFfUGFwYV9Cb3Jzb3NneW9yX0h1bGxhZGVrbmFwdGFyMjAyNi5wZGYiIHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjYwMHB4Ij48L2lmcmFtZT4KPGlmcmFtZSBzcmM9Ii9pbWFnZXMvbW9odS9odWxsbmFwdGFyLzg1NzFfQmFrb255a29wcGFueV9IdWxsYWRla25hcHRhcjIwMjYucGRmIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSI2MDBweCI+PC9pZnJhbWU+CjxpZnJhbWUgc3JjPSIvaW1hZ2VzL21vaHUvaHVsbG5hcHRhci84NTcyX0Jha29ueXN6dWNzX0h1bGxhZGVrbmFwdGFyMjAyNi5wZGYiIHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjYwMHB4Ij48L2lmcmFtZT4KPGlmcmFtZSBzcmM9Ii9pbWFnZXMvbW9odS9odWxsbmFwdGFyLzg1OTFfUGFwYV9LZXR0b3JueXVsYWtfSHVsbGFkZWtuYXB0YXIyMDI2LnBkZiIgd2lkdGg9IjEwMCUiIGhlaWdodD0iNjAwcHgiPjwvaWZyYW1lPgo8aWZyYW1lIHNyYz0iL2ltYWdlcy9tb2h1L2h1bGxuYXB0YXIvODU5OF9QYXBhX1RhcG9sY2Fmb19IdWxsYWRla25hcHRhcjIwMjYucGRmIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSI2MDBweCI+PC9pZnJhbWU+"
+    }
+  ],
+  "widget": "cascading_select",
+  "fields": [
+    "municipality",
+    "district"
+  ],
+  "context": {},
+  "expected": {
+    "municipality": "P\u00e1pa",
+    "district": "Borsosgy\u0151r"
+  }
+}

@@ -43,10 +43,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -145,11 +145,22 @@ class Source(BaseSource):
         "Tát without district": {"municipality": "Tát"},
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on the yearly 'hulladéknaptárak' "
+            "Choose your settlement and, where you are asked, your district and "
+            "street from the lists. Choose '–' to leave one out: without your street "
+            "(Komárom, Esztergom, Tata, Tatabánya) or your district (Vértesszőlős) "
+            "the mixed waste dates are missing.\n\n"
+            "In YAML enter your settlement as listed on the yearly 'hulladéknaptárak' "
             "page of https://nhsztatabanya.hu (accents optional, e.g. 'Tarján'). "
             "'District' is needed only in Tata, Tatabánya, Tát, Komárom and "
             "Esztergom: give the "
@@ -164,7 +175,11 @@ class Source(BaseSource):
             "when you enter 'Street' as printed in the town's list on the 'Vegyes "
             "hulladékszállítási napok' page (e.g. Komárom 'Balaton u.'). The "
             "lists are undated documents of the provider and give the days of "
-            "family houses; blocks of flats have more. Esztergom needs two names separated by ';', the one of your "
+            "family houses; blocks of flats have more. Some streets get no mixed "
+            "waste dates even when entered: the list names only a part, a block "
+            "or house numbers, or gives the street two days or two spellings. In Esztergom the "
+            "district list says before each name which waste it is for "
+            "('Szelektív' recyclables, 'Zöldhulladék' garden waste). In YAML Esztergom needs two names separated by ';', the one of your "
             "area in the selective table and the one in the garden waste table of "
             "the newest calendar, e.g. 'Szentpál, Szentlázár, Kovácsi, Ripária, "
             "Csalamádé, Kenderes, Diósvölgy;Hévíz, Örmény, Aranyhegy, Szentanna, "
@@ -174,7 +189,11 @@ class Source(BaseSource):
             "differently, only the newest year is returned." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://nhsztatabanya.hu oldalon, az "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. A „–” kihagyja az adott lépést: ha az utcádat (Komárom, "
+            "Esztergom, Tata, Tatabánya) vagy a körzetedet (Vértesszőlős) hagyod ki, "
+            "a vegyes hulladék napjai nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://nhsztatabanya.hu oldalon, az "
             "adott év „hulladéknaptárak” oldalán szerepel (az ékezetek elhagyhatók), "
             "például „Tarján”. A „Körzet” mező csak Tatán, Tatabányán, Táton, "
             "Komáromban és Esztergomban kell. A körzet teljes nevét írd be, ahogy a "
@@ -189,7 +208,12 @@ class Source(BaseSource):
             "hulladékszállítási napok” oldalon a város listájában áll, például "
             "Komáromban „Balaton u.”. Ezeken a listákon nincs dátum, és a családi "
             "házak napjait adják meg; a társasházaktól gyakrabban szállítanak. "
-            "Esztergomban két név kell pontosvesszővel elválasztva: a területed neve "
+            "Egyes utcák beírva sem kapnak vegyes dátumot: ha a lista csak az utca egy "
+            "részét, egy épületet vagy házszámokat ad meg, illetve az utca két napnál "
+            "vagy kétféle írásmóddal szerepel. "
+            "Esztergomban a körzetlista minden név elé odaírja, melyik hulladékra "
+            "vonatkozik. YAML-ben Esztergomban két név kell "
+            "pontosvesszővel elválasztva: a területed neve "
             "a legújabb naptár szelektív táblázatából és a zöldhulladék táblázatából, "
             "például „Szentpál, Szentlázár, Kovácsi, Ripária, Csalamádé, Kenderes, "
             "Diósvölgy;Hévíz, Örmény, Aranyhegy, Szentanna, Királyi város, Prímás "

@@ -26,10 +26,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import unquote, urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -119,24 +119,42 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on the 'Hulladéknaptár' page of "
+            "Choose your settlement and, where you are asked, your street from the "
+            "lists. Choose '–' to leave the street out: the mixed waste dates are "
+            "then missing.\n\n"
+            "In YAML enter your settlement as listed on the 'Hulladéknaptár' page of "
             "the current year on https://www.inno-szolnok.hu (accents optional, "
             "e.g. 'Cibakháza'). Where the mixed-waste day depends on the street "
             "(Tiszaföldvár, Kunszentmárton), enter the street as printed in the "
             "calendar's street list (e.g. 'Lehel út') to add the mixed-waste "
-            "dates." + PROVIDER_FINDER["en"]
+            "dates. Some streets get none even then: those the list gives for a "
+            "part only, under two days or under an outlying area (in "
+            "Kunszentmárton e.g. Istvánháza and Kungyalu)." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://www.inno-szolnok.hu oldalon, az "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, az utcádat is. "
+            "A „–” kihagyja az utcát: ekkor a vegyes hulladék napjai nem jelennek "
+            "meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://www.inno-szolnok.hu "
+            "oldalon, az "
             "idei „Hulladéknaptár” oldalon szerepel (az ékezetek elhagyhatók), "
             "például „Cibakháza”. Ahol a vegyes hulladék napja utcánként más "
             "(Tiszaföldvár, Kunszentmárton), add meg az utcát is, úgy, ahogy a naptár "
             "utcajegyzékében áll, például „Lehel út”. Ettől jelennek meg a vegyes "
-            "hulladék dátumai." + PROVIDER_FINDER["hu"]
+            "hulladék dátumai. Egyes utcáknál így sem: ha a jegyzék csak az utca egy "
+            "részét adja meg, az utca két napnál is szerepel, vagy egy külterület alatt "
+            "áll (Kunszentmártonban például Istvánháza és Kungyalu)."
+            + PROVIDER_FINDER["hu"]
         ),
     }
 
