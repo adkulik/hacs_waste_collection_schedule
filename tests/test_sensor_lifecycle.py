@@ -17,7 +17,10 @@ sys.path.append(
 from sensor_fixtures import entry_for
 from waste_collection_schedule.waste_types import GLASS, PAPER
 
-from custom_components.waste_collection_schedule.const import DOMAIN
+from custom_components.waste_collection_schedule.const import (
+    CONFIG_MINOR_VERSION,
+    DOMAIN,
+)
 from custom_components.waste_collection_schedule.default_sensors import (
     LEGACY_VALUE_TEMPLATE,
     catalogue,
@@ -759,7 +762,7 @@ async def test_legacy_customize_migration_preserves_effective_rule_and_calendar(
     )
 
     assert await async_migrate_entry(ha, entry)
-    assert entry.minor_version == 2
+    assert entry.minor_version == CONFIG_MINOR_VERSION
     assert entry.options["customize"] == {
         "Bio": {"show": False},
         "Glas": rules[" Glas "],

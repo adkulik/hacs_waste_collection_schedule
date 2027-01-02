@@ -12967,3 +12967,17 @@ def test_jkpg_si_resolves_and_lists_settlements():
     for municipality, communities in SETTLEMENTS.items():
         names = [name for settlements in communities.values() for name in settlements]
         assert len(names) == len(set(names)), municipality
+
+
+def test_vertikal_json_and_pdf_district_names_are_matched():
+    from waste_collection_schedule.service.VertikalCalendar import _match_district
+
+    printed = [
+        "(az üdülőövezet kivételével) Bay Zoltán körzet",
+        "ÜDÜLŐÖVEZET Petzval József körzet",
+    ]
+    assert _match_district(printed, "Petzval József körzet (üdülőövezet)") == printed[1]
+    assert _match_district(printed, "petzval jozsef korzet") == printed[1]
+    assert _match_district(printed, "Neumann János körzet") is None
+    # A name without "körzet" is only itself.
+    assert _match_district(["Domony", "Domonyvölgy"], "Domony körzet") is None

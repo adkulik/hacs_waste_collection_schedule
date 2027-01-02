@@ -547,6 +547,21 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
                 if new_unique_id is not None:
                     update_kwargs["unique_id"] = new_unique_id
 
+        if config_entry.version < 4 or (
+            config_entry.version == 4 and config_entry.minor_version < 3
+        ):
+            # vertikalgroup_hu reads the same JSON calendar and covers the rest
+            # of the provider's settlements as well; the arguments and the
+            # entity ids stay the same.
+            if new_data.get("name") == "ugyfelszolgalat_vertikalgroup_hu":
+                _LOGGER.info(
+                    "Migrating ugyfelszolgalat_vertikalgroup_hu to vertikalgroup_hu"
+                )
+                new_data["name"] = "vertikalgroup_hu"
+                new_unique_id = _migrated_unique_id(hass, config_entry, new_data)
+                if new_unique_id is not None:
+                    update_kwargs["unique_id"] = new_unique_id
+
         if config_entry.version < 3:
             await _migrate_registry_unique_ids(hass, config_entry, old_registry_base)
 

@@ -1,37 +1,33 @@
-"""VERTIKAL Group settlement calendars (Hungary).  # codespell:ignore vertikal
+"""VERTIKAL Group Nyrt. waste calendars (Hungary).  # codespell:ignore vertikal
 
 The customer site of VERTIKAL Group Nyrt. has a page per settlement under  # codespell:ignore vertikal
 "Lakossági ügyfelek" (``/lakossagi-ugyfelek/lakossagi-ugyfelek/<slug>``) for the
 about 230 settlements it collects in: its own areas in Pest, Nógrád,
 Komárom-Esztergom and Fejér county, and the Szekszárd, Paks and Tamási area of
-Alisca Terra Nonprofit Kft., whose site sends residents here. Each page links
-the settlement's calendar PDF, the year in the file name
-(``7100_szekszard_hulladeknaptar2026_jav.pdf``); every year from the current
-one on is read (the newest when none is current).
+Alisca Terra Nonprofit Kft., whose site sends residents here.
+
+About 20 towns of the Gödöllő and Vác area are also in the JSON behind the
+interactive calendar, by street and district
+(:mod:`~waste_collection_schedule.service.VertikalCalendar`). A year is read
+from the JSON where it answers the address, otherwise from the settlement's
+calendar PDF, linked on its page with the year in the file name; every year
+from the current one on is read (the newest when none is current).
+
+A configuration with a district but no street, from before the JSON was read,
+gets the district's selective and green waste, and the mixed waste only where
+every street of the town has the same days. The streets only the PDF lists
+(estates, farms) are read from the PDF, and offered beside the JSON's.
 
 The paginated settlement list (29 pages) is not walked: the site's
 ``sitemap.xml`` lists every settlement page, so one request finds the page. The
 slug is the settlement name without accents ("Szekszárd" -> ``szekszard``), a
 few with a numeric suffix (``godollo-2``), which is ignored when matching.
 
-``ugyfelszolgalat_vertikalgroup_hu`` is a different source for the same site:
-it reads the JSON behind the interactive calendar (``/hulladeknaptar``), which
-holds only the about 20 towns of the Gödöllő and Vác area, resolved by street
-and district. Prefer it for those towns; this source reads their PDF as well,
-but without the street-level split, except for the mixed-waste day in the
-towns below.
-
-The calendars are MOHU-template PDFs, read by
+The PDFs are MOHU-template calendars, read by
 :class:`~waste_collection_schedule.service.HuCalendarGrid.GridCalendarParser`.
 Towns that print a row per district use the ``district`` parameter, the
 district's full printed name. The newest calendar has to be readable; an older
-year that is not (or prints other district names, as Törökbálint does) is left
-out, so it cannot block next year's.
-
-In Gödöllő, Vác, Őrbottyán and Törökbálint the mixed-waste day depends on the
-street: the optional ``street`` parameter, the name as printed in the
-calendar's street list, adds its dates (from the 2027 calendar on).
-``district`` is needed there as well.
+year that is not is left out, so it cannot block next year's.
 
 In Paks, Szekszárd and Tamási some rounds are split by street and are not
 returned. Paks: district "Gyapa" gives all three waste types, "Paks" green
@@ -46,7 +42,8 @@ it; with "Dombori", whose three weekdays are not told apart, there is none.
 Szada's 2026 calendar moves the mixed waste day to Thursday from 5 July and
 does not name the earlier day, so no mixed waste dates are given before that.
 
-Not supported: Kisszékely and Újireg link a calendar that no longer exists.
+Kisszékely and Újireg link a calendar that no longer exists; they are left out
+of the drop-down while that is so.
 
 Dorog's calendar prints three mixed waste days and refers to the settlement
 list on the website ("dorog-utcalista.pdf", a table of day marks, read by
@@ -60,7 +57,8 @@ Tuesday small-truck area and Wednesday
 (:func:`~waste_collection_schedule.service.HuStreetTable.read_part_tables`).
 They are fetched when ``street`` is given and used only all four together.
 
-1 January is left out when the calendar does not say what happens on that day.
+1 January is left out of a PDF calendar that does not say what happens on that
+day.
 """
 
 from __future__ import annotations
@@ -69,31 +67,30 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service import HuStreetTable as tables
+from waste_collection_schedule.service import VertikalCalendar as vk
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
-_SITEMAP_URL = "https://ugyfelszolgalat-vertikalgroup.hu/sitemap.xml"
+_SITEMAP_URL = f"{vk.SITE}/sitemap.xml"
 
 _SETTLEMENT_PAGE = re.compile(
     r"<loc>\s*(https://[^<\s]+/lakossagi-ugyfelek/lakossagi-ugyfelek/([^/<\s]+))\s*</loc>"
 )
 # "godollo-2", "csomad-2-2": a page that was re-created keeps a counter.
 _SLUG_COUNTER = re.compile(r"(?:-\d+)+$")
-# "7100_szekszard_hulladeknaptar2026_jav.pdf", "2510_dorog_hulladeknaptar_2026_jav.pdf"
-_CALENDAR_FILE = r"hulladeknaptar[_-]?(20\d\d)[^/]*\.pdf"
 # Settlements whose calendar leaves the mixed day to a list linked beside it
 # that can be read ("dorog-utcalista.pdf").
 _LIST_TOWNS = frozenset({"dorog"})
 # Nagymaros has a list per collection day instead, four files that only
 # together cover the town.
 _PART_TOWNS = {"nagymaros": 4}
-_yearly = retrievers.yearly_links(_CALENDAR_FILE)
+_yearly = retrievers.yearly_links(vk.CALENDAR_FILE)
 
 
 def _settlement_page(response: Any, *_keys: Any, **params: Any) -> str:
@@ -109,7 +106,7 @@ def _settlement_page(response: Any, *_keys: Any, **params: Any) -> str:
     if wanted.replace(" ", "-") not in pages and len(shared) == 1:
         return shared[0]
     return lookups.resolve(
-        pages,
+        {vk.settlement_name(slug): url for slug, url in pages.items()},
         params.get("municipality"),
         argument="municipality",
         normalize=lookups.normalize_loose,
@@ -143,15 +140,15 @@ def _documents(response: Any, *keys: Any, **params: Any) -> list[str]:
 
 @final
 class Source(BaseSource):
-    TITLE = "VERTIKAL Group Nyrt. és Alisca Terra Nonprofit Kft."  # codespell:ignore vertikal
+    TITLE = "VERTIKAL Group Nyrt."  # codespell:ignore vertikal
     DESCRIPTION = (
-        "Source for the per-settlement waste calendars of VERTIKAL Group Nyrt.: "  # codespell:ignore vertikal
+        "Source for the waste calendars of VERTIKAL Group Nyrt.: "  # codespell:ignore vertikal
         "its areas in Pest, Nógrád, Komárom-Esztergom and Fejér county and the "
         "Alisca Terra area around Szekszárd, Paks and Tamási, Hungary."
     )
-    URL = "https://ugyfelszolgalat-vertikalgroup.hu"
+    URL = vk.SITE
     COUNTRY = "hu"
-    SOURCE_CODEOWNERS: ClassVar[list] = ["@adkulik"]
+    SOURCE_CODEOWNERS: ClassVar[list] = ["@adkulik", "@varszegik"]
     RAISE_ON_EMPTY = True
 
     WASTE_TYPES: ClassVar[list] = [wt.GENERAL_WASTE, wt.RECYCLABLES, wt.GARDEN_WASTE]
@@ -160,6 +157,15 @@ class Source(BaseSource):
         "Pincehely": {"municipality": "Pincehely"},
         "Pilisszentiván": {"municipality": "pilisszentivan"},
         "Csomád": {"municipality": "Csomád"},
+        "Veresegyház Ady Endre utca": {
+            "municipality": "Veresegyház",
+            "street": "Ady Endre utca",
+        },
+        "Gödöllő Ady Endre sétány flats": {
+            "municipality": "Gödöllő",
+            "street": "Ady Endre sétány",
+            "district": "Karikó Katalin körzet (társasházak, lakótelepek)",
+        },
         "Domonyvölgy": {"municipality": "Domony", "district": "Domonyvölgy"},
         "Fadd": {"municipality": "Fadd", "district": "Fadd"},
         "Paks-Gyapa": {"municipality": "Paks", "district": "Gyapa"},
@@ -173,10 +179,16 @@ class Source(BaseSource):
             "municipality": "Dorog",
             "street": "Béla király utca",
         },
-        # The mixed day of family houses is printed apart from that of flats.
+        # A district without a street: the mixed day depends on the street.
         "Gödöllő Kármán Tódor körzet": {
             "municipality": "Gödöllő",
             "district": "KÁRMÁN TÓDOR KÖRZET (CSALÁDI HÁZAS RÉSZ)",
+        },
+        # A street only the PDF lists, so the PDF is read.
+        "Gödöllő Szárítópuszta": {
+            "municipality": "Gödöllő",
+            "district": "NEUMANN JÁNOS KÖRZET (CSALÁDI HÁZAS RÉSZ)",
+            "street": "Szárítópuszta",
         },
         "Nagymaros Váci út": {"municipality": "Nagymaros", "street": "Váci út"},
         "Törökbálint Bajor Gizi utca": {
@@ -187,6 +199,10 @@ class Source(BaseSource):
     }
 
     ERROR_TEST_CASES: ClassVar[dict] = {
+        "Split street without district": {
+            "municipality": "Gödöllő",
+            "street": "Erzsébet királyné körút",
+        },
         "Domony without district": {"municipality": "Domony"},
         "Unknown street": {
             "municipality": "Törökbálint",
@@ -196,81 +212,62 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
     )
+    get_choices = vk.SettlementChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
-            "https://ugyfelszolgalat-vertikalgroup.hu/lakossagi-ugyfelek (accents "
-            "optional, e.g. 'Pincehely'). 'District' is needed only where the "
-            "calendar has a row per district: give the full district name as "
-            "printed (case, accents and punctuation ignored, partial names do "
-            "not work), e.g. Domony: 'Domonyvölgy'; Törökbálint: 'KEMPELEN "
-            "FARKAS KÖRZET'; Paks: 'Gyapa' or 'Paks' (town: green waste only); "
-            "Szekszárd: 'Szekszárd' or 'Társasházak' (no mixed waste dates); "
-            "Tamási: 'Fornád', or for the town two names separated by ';', e.g. "
-            "'Tamási; Tamási DK-i, ÉK-i terület' (no selective dates); Fadd: "
-            "'Fadd' adds the mixed waste dates (not for Dombori). Leave it "
-            "empty to get the list of names. Where the mixed-waste day "
-            "depends on the street (Gödöllő, Vác, Őrbottyán, Törökbálint), also "
-            "enter the street as printed in the calendar's street list (e.g. "
-            "'Bajor Gizi utca') to add the mixed-waste dates; 'District' is "
-            "needed there too. In Dorog enter 'Street' as printed in the "
-            "'Dorog utcalista' linked on the settlement page (an undated list, "
-            "e.g. 'Attila utca'). In Nagymaros 'Street' works the same way, as "
-            "the 'Utcalista' files on the settlement page print it (e.g. 'Váci "
-            "út'). For Gödöllő, Vác, "
-            "Veresegyház, Törökbálint, Őrbottyán and the villages around them "
-            "the 'VERTIKAL Group' source knows the street-level "  # codespell:ignore vertikal
-            "schedule." + PROVIDER_FINDER["en"]
+            "Choose your settlement, then your street or district where you are "
+            "asked. If you choose '–', the dates that depend on it may be missing. "
+            "A few dates are missing in Paks, Szekszárd, Tamási and Dombori, where "
+            "the calendar splits them by street.\n\n"
+            "In YAML write the names as the lists and the provider's calendar show "
+            "them (accents are optional). Leave 'street' or 'district' out to get "
+            "the list of names in the error message. In Tamási town give two "
+            "districts separated by ';', e.g. 'Tamási; Tamási DK-i, ÉK-i terület'."
+            + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
-            "https://ugyfelszolgalat-vertikalgroup.hu/lakossagi-ugyfelek oldalon "
-            "szerepel (az ékezetek elhagyhatók), például „Pincehely”. A „Körzet” mező "
-            "csak ott kell, ahol a naptárban körzetenként külön sor van. A teljes "
-            "nevet írd be, ahogy a naptárban áll (a kis- és nagybetű, az ékezet és az "
-            "írásjel nem számít, de a név egy része nem elég). Domony: „Domonyvölgy”. "
-            "Törökbálint: „KEMPELEN FARKAS KÖRZET”. Paks: „Gyapa” vagy „Paks” (a "
-            "városnál csak a zöldhulladék jelenik meg). Szekszárd: „Szekszárd” vagy "
-            "„Társasházak” (a vegyes hulladék dátumai nem jelennek meg). Tamási: "
-            "„Fornád”, a városnál pedig két név pontosvesszővel elválasztva, például "
-            "„Tamási; Tamási DK-i, ÉK-i terület” (a szelektív dátumai nem jelennek "
-            "meg). Fadd: a „Fadd” a vegyes hulladék dátumait adja hozzá (Domborira "
-            "nem érvényes). Ha üresen hagyod, megkapod a nevek listáját. Ahol a "
-            "vegyes hulladék napja utcánként más (Gödöllő, Vác, Őrbottyán, "
-            "Törökbálint), a dátumokhoz add meg az utcát is, úgy, ahogy a naptár "
-            "utcajegyzékében áll, például „Bajor Gizi utca”; itt a „Körzet” is kell. "
-            "Dorogon az „Utca” mezőt úgy töltsd ki, ahogy a település oldalán lévő "
-            "„Dorog utcalista” írja, például „Attila utca” (ezen a listán nincs "
-            "dátum). Nagymaroson ugyanígy, a település oldalán lévő „Utcalista” "
-            "fájlok szerint, például „Váci út”. Gödöllő, Vác, Veresegyház, "
-            "Törökbálint, Őrbottyán és a környező falvak utcánkénti napjait a "
-            "„VERTIKAL Group” nevű forrás "  # codespell:ignore vertikal
-            "ismeri." + PROVIDER_FINDER["hu"]
+            "Válaszd ki a településedet, majd ahol kérdezi, az utcádat vagy a "
+            "körzetedet. Ha a „–” lehetőséget választod, az attól függő dátumok "
+            "hiányozhatnak. Pakson, Szekszárdon, Tamásiban és Domboriban néhány "
+            "dátum nem jelenik meg, mert a naptár utcánként osztja fel őket.\n\n"
+            "YAML-ben a neveket úgy írd be, ahogy a listákban és a szolgáltató "
+            "naptárában állnak (az ékezetek elhagyhatók). Ha a „street” vagy a "
+            "„district” mezőt kihagyod, a hibaüzenet felsorolja a neveket. Tamási "
+            "városában két körzetet adj meg pontosvesszővel elválasztva, például "
+            "„Tamási; Tamási DK-i, ÉK-i terület”." + PROVIDER_FINDER["hu"]
         ),
     }
 
-    retrieve = retrievers.FanOutRetriever(
-        prepare=retrievers.Chain(
+    retrieve = vk.JsonFirstRetriever(
+        index=retrievers.Chain(
             retrievers.Lookup(_SITEMAP_URL, pick=_settlement_page),
             retrievers.Lookup(
                 lambda page, **_: page,
                 pick=_documents,
             ),
         ),
-        targets=lambda source, context: context[1],
-        fetch=retrievers.Request(lambda url, context, **_: url),
+        labels={
+            "v": grid.MIXED,  # Vegyes hulladék
+            "s": grid.SELECTIVE,  # Szelektív hulladék
+            "z": grid.GREEN,  # Zöldhulladék
+            "f": grid.GREEN,  # Fenyőfagyűjtés (Christmas trees)
+        },
     )
     # Newest first: it must read, an older year that does not is left out.
-    parse = grid.EachCalendar(
-        grid.GridCalendarParser(
-            street="street", street_lists=f"{tables.LIST_URL}|{tables.PART_URL}"
-        ),
-        skip_failures_from=1,
+    parse = vk.JsonFirstParser(
+        grid.EachCalendar(
+            grid.GridCalendarParser(
+                street="street", street_lists=f"{tables.LIST_URL}|{tables.PART_URL}"
+            ),
+            skip_failures_from=1,
+        )
     )
     transform = ICSTransformer(
         type_value_map={

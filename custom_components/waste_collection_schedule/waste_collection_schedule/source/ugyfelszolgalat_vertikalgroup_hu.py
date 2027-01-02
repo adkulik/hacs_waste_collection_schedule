@@ -1,163 +1,45 @@
-"""Waste calendar of ugyfelszolgalat-vertikalgroup.hu (Hungary).
+"""Deprecated: the waste calendar of ugyfelszolgalat-vertikalgroup.hu (Hungary).
 
-The waste calendar at https://ugyfelszolgalat-vertikalgroup.hu/hulladeknaptar
-reads one JSON file per year, ``data-<year>.json``, holding every town:
-
-* ``towns``: ``n`` is the name; ``s`` the index of the town's schedule, or ``u``
-  its streets as ``[name, [schedule index, ...]]``. A street with several
-  schedules is split between districts, and the user has to pick one.
-* ``sch``: the schedules; ``k`` is the district name (empty for a town without
-  districts), ``d`` the dates per waste type as month * 100 + day (106 is
-  6 January).
-
-A year that is not published answers 404. The first one published is 2027, so
-either of this year and next year may be missing, but not both.
+``vertikalgroup_hu`` reads the same JSON calendar
+(:mod:`~waste_collection_schedule.service.VertikalCalendar`) and covers the
+other settlements of the site as well. UI entries of this source are migrated
+to it (``init_ui.async_migrate_entry``); this module stays for YAML
+configurations until the next major release.
 """
 
-import datetime
 from collections.abc import Iterator
-from typing import Any, ClassVar, NotRequired, TypedDict, final
+from typing import ClassVar, final
 
-from waste_collection_schedule import date_parsers, field_terms, lookups, parsers
+from waste_collection_schedule import date_parsers, field_terms, parsers, preprocessors
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.config_params import cascading_select
-from waste_collection_schedule.exceptions import (
-    SourceArgAmbiguousWithSuggestions,
-    SourceArgumentRequiredWithSuggestions,
-)
-from waste_collection_schedule.retrievers import (
-    Chain,
-    FanOutRetriever,
-    Lookup,
-    Response,
-    detached_source,
-)
-from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
+from waste_collection_schedule.retrievers import FanOutRetriever, detached_source
+from waste_collection_schedule.service import VertikalCalendar as vk
 from waste_collection_schedule.transformers import RowTransformer
 
 
-class Town(TypedDict):
-    n: str
-    s: NotRequired[int]
-    u: NotRequired[list[list[Any]]]
-
-
-class Schedule(TypedDict):
-    k: str
-    d: dict[str, list[int]]
-
-
-class Calendar(TypedDict):
-    year: int
-    towns: list[Town]
-    sch: list[Schedule]
-
-
-def _calendar_url(offset: int) -> str:
-    year = datetime.date.today().year + offset
-    return (
-        "https://ugyfelszolgalat-vertikalgroup.hu"
-        f"/media/hulladeknaptar/data-{year}.json"
-    )
-
-
-def _published(response: Response, *_: Any, **__: Any) -> Response | None:
-    """The response, or None for a year that is not published."""
-    if response.status_code == 404:
-        return None
-    response.raise_for_status()
-    return response
-
-
-_CALENDARS = Chain(
-    Lookup(lambda *_, **__: _calendar_url(0), pick=_published, raise_for_status=False),
-    Lookup(lambda *_, **__: _calendar_url(1), pick=_published, raise_for_status=False),
-)
-_PARSE_CALENDAR = parsers.JsonParser(shape=Calendar)
-
-
-def _available(calendars: tuple[Response | None, ...]) -> list[Response]:
-    available = [response for response in calendars if response is not None]
-    if not available:
-        raise ValueError("no waste calendar published for this year or next year")
-    return available
-
-
-def _find_town(calendar: Calendar, municipality: Any) -> Town:
-    towns = {town["n"]: town for town in calendar["towns"]}
-    if not municipality:
-        raise SourceArgumentRequiredWithSuggestions(
-            "municipality", "select your town", sorted(towns)
-        )
-    return lookups.resolve(
-        towns,
-        municipality,
-        argument="municipality",
-        normalize=lookups.normalize_loose,
-    )
-
-
-def _streets(town: Town) -> dict[str, list[int]]:
-    """Schedule indexes per street.
-
-    Spellings that differ only in case or punctuation are one street: Gödöllő
-    lists "Erzsébet Királyné körút" and "Erzsébet királyné körút", each with
-    another district.
-    """
-    names: dict[str, str] = {}
-    streets: dict[str, list[int]] = {}
-    for name, indexes in town.get("u", []):
-        merged = streets.setdefault(
-            names.setdefault(lookups.normalize_loose(name), name), []
-        )
-        merged.extend(index for index in indexes if index not in merged)
-    return streets
-
-
-def _districts(calendar: Calendar, town: Town, street: Any) -> dict[str, Schedule]:
-    """The schedules that apply to an address, by district name."""
-    if "s" in town:
-        indexes = [town["s"]]
-    else:
-        streets = _streets(town)
-        if not street:
-            raise SourceArgumentRequiredWithSuggestions(
-                "street", f"the schedule of {town['n']} depends on it", sorted(streets)
-            )
-        indexes = lookups.resolve(
-            streets, street, argument="street", normalize=lookups.normalize_loose
-        )
-    schedules = [calendar["sch"][index] for index in indexes]
-    return {schedule["k"]: schedule for schedule in schedules}
-
-
-def _collections(calendar: Calendar, source: BaseSource) -> Iterator[tuple[str, str]]:
+def _collections(
+    calendar: vk.Calendar, source: BaseSource
+) -> Iterator[tuple[str, str]]:
     """The configured address's collections, as (yyyymmdd, waste type) rows."""
-    town = _find_town(calendar, source.params["municipality"])
-    districts = _districts(calendar, town, source.params["street"])
-    district = source.params["district"]
-    if len(districts) == 1:
-        [schedule] = districts.values()
-    elif not district:
-        raise SourceArgAmbiguousWithSuggestions("district", district, sorted(districts))
-    else:
-        schedule = lookups.resolve(
-            districts, district, argument="district", normalize=lookups.normalize_loose
-        )
-    for waste_type, days in schedule["d"].items():
+    _name, days_of = vk.address_days(
+        calendar,
+        source.params["municipality"],
+        source.params["street"],
+        source.params["district"],
+    )
+    for waste_type, days in days_of.items():
         for day in days:
             yield f"{calendar['year']}{day:04d}", waste_type
 
 
 @final
 class Source(BaseSource):
-    TITLE = (
-        "VERTIKAL Group Nyrt. (Gödöllő, Vác, Veresegyház)"  # codespell:ignore vertikal
-    )
+    TITLE = "VERTIKAL Group Nyrt. (Gödöllő, Vác, Veresegyház) (Deprecated)"  # codespell:ignore vertikal
     DESCRIPTION = (
-        "Source for VERTIKAL Group waste collection in Gödöllő, Vác, Veresegyház, "  # codespell:ignore vertikal
-        "Törökbálint, Őrbottyán and surrounding towns, Hungary."
+        "Deprecated source for VERTIKAL Group waste collection in Gödöllő, Vác, "  # codespell:ignore vertikal
+        "Veresegyház and surrounding towns. Please use vertikalgroup_hu instead."
     )
     URL = "https://ugyfelszolgalat-vertikalgroup.hu"
     COUNTRY = "hu"
@@ -196,33 +78,33 @@ class Source(BaseSource):
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Choose your town as listed on "
-            "https://ugyfelszolgalat-vertikalgroup.hu/hulladeknaptar. The street is "
-            "only needed where the schedule depends on it (Gödöllő, Őrbottyán, "
-            "Törökbálint, Vác and Veresegyház), and the district (körzet) only for "
-            "a street that is split between two, for example between houses "
-            "(családi házas rész) and apartment buildings (társasházak)."
-            + PROVIDER_FINDER["en"]
+            "This source is deprecated: use 'VERTIKAL Group Nyrt.' "  # codespell:ignore vertikal
+            "(vertikalgroup_hu) with the same municipality, street and district. "
+            "Sources set up in the UI are switched automatically (same entities); "
+            "YAML configurations have to be changed by hand."
         ),
         "hu": (
-            "Válaszd ki a településedet úgy, ahogy a "
-            "https://ugyfelszolgalat-vertikalgroup.hu/hulladeknaptar oldalon "
-            "szerepel. Az utca csak ott kell, ahol a szállítás napja attól függ "
-            "(Gödöllő, Őrbottyán, Törökbálint, Vác és Veresegyház). A körzet csak "
-            "akkor kell, ha az utcád két körzet között oszlik meg, például családi "
-            "házas és társasházi részre." + PROVIDER_FINDER["hu"]
+            "Ez a forrás elavult: használd helyette a „VERTIKAL Group Nyrt.” "  # codespell:ignore vertikal
+            "forrást (vertikalgroup_hu), ugyanazzal a településsel, utcával és "
+            "körzettel. A felületen beállított forrás magától átáll (az entitások "
+            "megmaradnak), a YAML-beállítást neked kell átírnod."
         ),
     }
 
     retrieve = FanOutRetriever(
-        prepare=_CALENDARS,
-        targets=lambda _source, calendars: _available(calendars),
+        prepare=vk.CALENDARS,
+        targets=lambda _source, calendars: vk.available(calendars),
         fetch=lambda _source, response, _calendars: response,
     )
     # Next year's calendar may rename a street or district before the user has
     # updated the configuration; that must not cost the rest of this year.
     parse = parsers.EachResponse(
-        _PARSE_CALENDAR, skip_failures_from=1, then=_collections
+        vk.parse_calendar, skip_failures_from=1, then=_collections
+    )
+    preprocess = preprocessors.LogOnce(
+        "ugyfelszolgalat_vertikalgroup_hu is deprecated; use vertikalgroup_hu with "
+        "the same arguments instead",
+        logger=__name__,
     )
     transform = RowTransformer(
         parse_date=date_parsers.for_format("%Y%m%d"),
@@ -237,12 +119,12 @@ class Source(BaseSource):
     @classmethod
     def get_choices(cls, field: str, selections: dict[str, str]) -> list[str]:
         """Implements the config_params.cascading_select() contract."""
-        response = _available(_CALENDARS(detached_source()))[0]
-        calendar: Calendar = _PARSE_CALENDAR(response)
+        response = vk.available(vk.CALENDARS(detached_source()))[0]
+        calendar: vk.Calendar = vk.parse_calendar(response)
         if field == "municipality":
             return [town["n"] for town in calendar["towns"]]
-        town = _find_town(calendar, selections.get("municipality"))
+        town = vk.find_town(calendar, selections.get("municipality"))
         if field == "street":
-            return list(_streets(town))
-        districts = _districts(calendar, town, selections.get("street"))
-        return list(districts) if len(districts) > 1 else []
+            return list(vk.streets(town))
+        found = vk.districts(calendar, town, selections.get("street"))
+        return list(found) if len(found) > 1 else []

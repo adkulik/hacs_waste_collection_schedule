@@ -17,6 +17,7 @@ happens in the same release as the deprecation.
 | `grafikai_svara_lt`: `waste_object_ids` | argument | 3.0.0 | `containers` (open-data container IDs); the old API IDs no longer exist, so the argument is ignored | next major | [#8066](https://github.com/mampfes/hacs_waste_collection_schedule/pull/8066) |
 | `hygea_be` | source | 3.0.0 | shared `recycleapp_be` source (`postcode`, `street`, `house_number`); Hygea's relaunched site embeds the Recycle! calendar | next major | n/a |
 | `kaw_mainz_bingen_de` | source | 3.0.0 | shared `muellmax_de` source (`service: Mzb`, `mm_frm_ort_sel`: the old `ort`); KAW moved the calendar to Müllmax and the old API answers 404; UI entries are migrated automatically ([#8395](https://github.com/mampfes/hacs_waste_collection_schedule/issues/8395)) | next major | [#8400](https://github.com/mampfes/hacs_waste_collection_schedule/issues/8400) |
+| `ugyfelszolgalat_vertikalgroup_hu` | source | 3.1.0 | `vertikalgroup_hu` with the same arguments; it reads the same JSON calendar and covers all of the provider's settlements; UI entries are migrated automatically | next major | n/a |
 
 When you deprecate something, add a row here, log a one-time runtime warning in
 the source, add a `Deprecated` entry to `CHANGELOG.md`, and point the source's
