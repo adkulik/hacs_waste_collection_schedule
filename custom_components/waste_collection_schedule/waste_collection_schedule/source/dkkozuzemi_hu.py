@@ -18,10 +18,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
     SourceArgumentRequiredWithSuggestions,
@@ -67,13 +67,13 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
         normalize=dunakeszi.street_key,
     )
     wanted = params.get("district")
-    if wanted:
+    if len(areas) == 1:
+        (area,) = areas
+    elif wanted:
         by_name = {area: area for area in sorted(areas)}
         area = lookups.resolve(
             by_name, wanted, argument="district", normalize=lookups.normalize_loose
         )
-    elif len(areas) == 1:
-        (area,) = areas
     else:
         raise SourceArgumentRequiredWithSuggestions(
             "district", "this street runs through several districts", sorted(areas)
@@ -112,11 +112,20 @@ class Source(BaseSource):
         "Missing district": {"street": "Rákóczi út"},
     }
 
-    PARAMS = (street(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your street as listed in the drop-down on "
+            "Choose your street from the list, and your district if you are asked for "
+            "it. Where a part of your street (some house numbers or one side) has an "
+            "entry of its own, choose that one if it is yours.\n\n"
+            "In YAML enter your street as listed in the drop-down on "
             "https://www.dkkozuzemi.hu/szelektiv-es-zoldhulladek-korzetek (accents "
             "optional, e.g. 'Ady Endre u.'). Where the list has an entry of its own "
             "for some house numbers or one side of the street, enter that one if it "
@@ -128,7 +137,10 @@ class Source(BaseSource):
             "provider publishes its calendar." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Az utcát úgy írd be, ahogy a "
+            "Válaszd ki a listából az utcádat, és ha kérdezi, a körzetedet is. Ha az "
+            "utcád egy része (bizonyos házszámok vagy az egyik oldala) külön "
+            "szerepel, és te ott laksz, azt válaszd.\n\n"
+            "YAML-ben az utcát úgy írd be, ahogy a "
             "https://www.dkkozuzemi.hu/szelektiv-es-zoldhulladek-korzetek oldal "
             "legördülő listájában szerepel (az ékezetek elhagyhatók), például „Ady "
             "Endre u.”. Ha a listában bizonyos házszámok vagy az utca egyik oldala "

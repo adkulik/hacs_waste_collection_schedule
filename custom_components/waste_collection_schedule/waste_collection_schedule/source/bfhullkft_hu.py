@@ -35,14 +35,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -105,11 +101,22 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), street(optional=True), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under the year's 'évi hulladéknaptár' "
+            "Choose your settlement and, where you are asked, your street from the "
+            "lists. Choose '–' to leave one out: if that is your street, the mixed "
+            "waste dates are missing. As 'District' choose 'nyaralótulajdonos' if you "
+            "own a holiday home; '–' or 'állandó lakos' is for a permanent resident.\n\n"
+            "In YAML enter your settlement as listed under the year's 'évi hulladéknaptár' "
             "heading on https://bfhullkft.hu/hulladekszallitasimenetrend/ (accents "
             "optional, e.g. 'Aszófő'). Where the mixed waste day depends on the "
             "street (e.g. Balatonfüred, Tihany, Révfülöp), add 'Street' as printed "
@@ -128,7 +135,12 @@ class Source(BaseSource):
             "is given." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, az utcádat is. "
+            "A „–” kihagyja az adott lépést: ha az utcádat hagyod ki, a vegyes "
+            "hulladék napjai nem jelennek meg. A „Körzet” mezőben "
+            "nyaralótulajdonosként a „nyaralótulajdonos” szót válaszd; állandó "
+            "lakosként a „–” vagy az „állandó lakos” a jó.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://bfhullkft.hu/hulladekszallitasimenetrend/ oldalon az adott év "
             "„évi hulladéknaptár” címe alatt szerepel (az ékezetek elhagyhatók), "
             "például „Aszófő”. Ahol a vegyes hulladék napja utcánként más (például "

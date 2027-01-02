@@ -1,8 +1,9 @@
 from typing import ClassVar, final
 
+from waste_collection_schedule import field_terms
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import city, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service.EthErdCalendar import (
     CalendarParser,
     CalendarRetriever,
@@ -25,13 +26,18 @@ class Source(BaseSource):
         "Test_Rackeresztur_Ady": {"city": "Ráckeresztúr", "street": "Ady Endre utca"},
     }
     PARAMS = (
-        city(),
-        street(),
+        suggested_select(
+            ("city", field_terms.CITY),
+            ("street", field_terms.STREET),
+        ),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your town (Érd, Diósd, Ráckeresztúr, Sóskút or Tárnok) and your "
+            "Choose your town and your street from the lists. Where the street is "
+            "listed with house numbers, choose the entry that has yours.\n\n"
+            "In YAML enter your town (Érd, Diósd, Ráckeresztúr, Sóskút or Tárnok) and your "
             "street exactly as the provider writes it, with accents and capital "
             "letters (e.g. 'Hordó utca'). Where the provider splits a street by house "
             "number, enter the full name with the numbers (e.g. 'Áfonya utca (1-15, "
@@ -40,9 +46,12 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Írd be a várost vagy települést (Érd, Diósd, Ráckeresztúr, Sóskút vagy "
-            "Tárnok), az utcát pedig pontosan úgy, ahogy a szolgáltató írja, "
-            "ékezetekkel és nagybetűkkel, például „Hordó utca”. Ahol a szolgáltató "
+            "Válaszd ki a listákból a településedet és az utcádat. Ha az utca "
+            "házszámokkal együtt szerepel, azt a sort válaszd, amelyikben a tiéd is "
+            "benne van.\n\n"
+            "YAML-ben a várost vagy települést (Érd, Diósd, Ráckeresztúr, Sóskút "
+            "vagy Tárnok) és az utcát pontosan úgy írd be, ahogy a szolgáltató "
+            "írja, ékezetekkel és nagybetűkkel, például „Hordó utca”. Ahol a szolgáltató "
             "házszám szerint megosztja az utcát, a teljes nevet írd be a számokkal "
             "együtt, például „Áfonya utca (1-15, 2-24)”. Ha az utca nem található, a "
             "hibaüzenet felsorolja a jó neveket. A naptárak itt vannak: "

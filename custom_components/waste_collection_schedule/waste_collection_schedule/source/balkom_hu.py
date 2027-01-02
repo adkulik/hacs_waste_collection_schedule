@@ -31,10 +31,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -96,11 +96,19 @@ class Source(BaseSource):
         "Balatonalmádi without district": {"municipality": "Balatonalmádi"},
     }
 
-    PARAMS = (municipality(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as named in the 'Hulladéknaptár' menu on "
+            "Choose your settlement and, where you are asked, your district from the "
+            "lists.\n\n"
+            "In YAML enter your settlement as named in the 'Hulladéknaptár' menu on "
             "https://balkom.hu (accents optional, e.g. 'Balatonfűzfő'; for "
             "Alsóörs and Lovas the name without 'falu' / 'hegy'). 'District' is "
             "needed for Balatonalmádi ('I. körzet HÉTFŐ', 'II. körzet KEDD', "
@@ -112,7 +120,9 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://balkom.hu oldal "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet "
+            "is.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://balkom.hu oldal "
             "„Hulladéknaptár” menüjében szerepel (az ékezetek elhagyhatók), például "
             "„Balatonfűzfő”. Alsóörsnél és Lovasnál a „falu” vagy „hegy” szó nélkül "
             "add meg. A „Körzet” mezőre négy településen van szükség, mindig a teljes "

@@ -1,5 +1,6 @@
 """The config flow's drop-downs read from a source's own suggestions."""
 
+import datetime
 from types import SimpleNamespace
 from typing import ClassVar
 
@@ -8,6 +9,7 @@ from waste_collection_schedule import field_terms
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.choices import (
     NOT_GIVEN,
+    Labelled,
     SuggestedChoices,
     suggested_select,
 )
@@ -15,6 +17,7 @@ from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
     SourceArgumentRequiredWithSuggestions,
 )
+from waste_collection_schedule.service import HuCalendarGrid as grid
 
 _STREETS = {"Ajka": ["Út 10.", "Út 2.", "Ács utca"], "Barcs": ["Fő utca"], "Csót": []}
 
@@ -162,3 +165,34 @@ def test_a_value_the_source_does_not_suggest_can_be_offered():
     assert offered == [NOT_GIVEN, "Tanya"]
     offered = Offering.get_choices("street", {"municipality": "Barcs"})
     assert offered == [NOT_GIVEN, "Fő utca"]
+
+
+def test_a_labelled_suggestion_is_offered_with_its_value():
+    class Zoned(_Town):
+        def fetch(self):
+            if self.params.get("municipality") not in _STREETS:
+                raise SourceArgumentNotFoundWithSuggestions(
+                    "municipality", "", ["Ajka"]
+                )
+            raise SourceArgumentNotFoundWithSuggestions(
+                "street", "", ["Tó utca", Labelled("A; B", "Vegyes: A · Zöld: B")]
+            )
+
+    offered = Zoned.get_choices("street", {"municipality": "Ajka"})
+    assert offered == [("Vegyes: A · Zöld: B", "A; B"), "Tó utca"]
+
+
+def test_a_combined_district_says_which_waste_type_each_name_is_for():
+    rows = [
+        (datetime.date(2027, 1, day), kind, name)
+        for day, kind, name in (
+            (4, grid.MIXED, "Rókus"),
+            (5, grid.SELECTIVE, "Kálvária"),
+            (6, grid.GREEN, "Kálvária"),
+        )
+    ]
+    with pytest.raises(SourceArgumentRequiredWithSuggestions) as raised:
+        grid.choose_districts(rows, None)
+    [answer] = raised.value.suggestions
+    assert answer.label == "Vegyes: Rókus · Szelektív, Zöldhulladék: Kálvária"
+    assert grid.choose_districts(rows, str(answer)) == rows

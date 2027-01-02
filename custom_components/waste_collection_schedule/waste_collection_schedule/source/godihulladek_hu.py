@@ -22,10 +22,11 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import dropdown, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import dropdown
 from waste_collection_schedule.field_terms import GREEN_BIN_VOLUME
 from waste_collection_schedule.service import GodCalendar as god
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -97,7 +98,7 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        street(),
+        suggested_select(("street", field_terms.STREET)),
         dropdown(
             "green_bin_volume",
             list(god.BINS),
@@ -106,9 +107,13 @@ class Source(BaseSource):
         ),
     )
 
+    get_choices = SuggestedChoices()
+
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your street as in the PDF 'Hulladékszállítási napok utca szerinti "
+            "Choose your street from the list. Where your street is listed in parts "
+            "by house number, choose the part that has yours.\n\n"
+            "In YAML enter your street as in the PDF 'Hulladékszállítási napok utca szerinti "
             "besorolása' on https://godihulladek.hu/nyomtatvany/ (accents and case "
             "optional), e.g. 'Ady Endre utca'. Where the list splits a street by "
             "house number, enter the whole name of your part, e.g. 'Béke út 1-20. és "
@@ -117,7 +122,9 @@ class Source(BaseSource):
             "is emptied less often." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Az utcát úgy írd be, ahogy a https://godihulladek.hu/nyomtatvany/ "
+            "Válaszd ki a listából az utcádat. Ha a lista házszám szerint megosztja "
+            "az utcát, azt a részt válaszd, amelyikben a házszámod van.\n\n"
+            "YAML-ben az utcát úgy írd be, ahogy a https://godihulladek.hu/nyomtatvany/ "
             "oldalon a „Hulladékszállítási napok utca szerinti besorolása” PDF-ben "
             "szerepel (a kis- és nagybetű mindegy, az ékezetek elhagyhatók), például "
             "„Ady Endre utca”. Ha a lista házszám szerint megosztja az utcát, a te "

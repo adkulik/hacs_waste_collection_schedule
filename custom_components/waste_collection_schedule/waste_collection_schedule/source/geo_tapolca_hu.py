@@ -40,10 +40,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -110,11 +110,25 @@ class Source(BaseSource):
         "Unknown street": {"municipality": "Tapolca", "street": "Nincsilyen u."},
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
+            "Choose your settlement and, where you are asked, your district and "
+            "street from the lists. Choose '–' to leave one out: without your street "
+            "the mixed waste dates are missing, and without 'Kiskukás rendszer' (for "
+            "a small recycling bin of your own) Tapolca's recyclables dates. A few "
+            "streets have no mixed waste dates even when chosen, as the calendar gives "
+            "them two days or lists only a part: in Tapolca Ady E. u., Halápi u. and "
+            "Munkácsy M. u., in Sümeg Kálvária tér, Rekettyés utca and Úrbér.\n\n"
+            "In YAML enter your settlement as listed on "
             "https://geo-tapolca.hu/hulladeknaptarak (accents optional, e.g. "
             "'Salföld'). For Badacsonytomaj and Tapolca you can put the postal "
             "code in front, as listed (e.g. '8261 Badacsonytomaj'). The "
@@ -131,7 +145,15 @@ class Source(BaseSource):
             "put the postal code in front to get it." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://geo-tapolca.hu/hulladeknaptarak "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. A „–” kihagyja az adott lépést: utca nélkül a vegyes "
+            "hulladék napjai nem jelennek meg, a „Kiskukás rendszer” (saját kis "
+            "szelektív kuka) nélkül pedig Tapolcán a szelektív napjai sem. Néhány utcánál "
+            "a vegyes hulladék napjai kiválasztva sem jelennek meg, mert a naptár két "
+            "napot ad meg hozzájuk, vagy csak egy részüket sorolja fel: Tapolcán Ady "
+            "E. u., Halápi u. és Munkácsy M. u., Sümegen Kálvária tér, Rekettyés utca "
+            "és Úrbér.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://geo-tapolca.hu/hulladeknaptarak "
             "oldalon szerepel (az ékezetek elhagyhatók), például „Salföld”. "
             "Badacsonytomajnál és Tapolcánál az irányítószámot is elé írhatod, ahogy "
             "a listában áll, például „8261 Badacsonytomaj”. Tapolcán és Sümegen a "

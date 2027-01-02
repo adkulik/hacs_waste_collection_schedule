@@ -39,16 +39,16 @@ def _parse_date(date_str: str) -> datetime.date | None:
 class _CalendarClient:
     _session: Any
 
-    def __init__(self, city: str, street: str = "") -> None:
-        self._city = city
-        self._street = street
+    def __init__(self, city: str | None = None, street: str | None = None) -> None:
+        self._city = city or ""
+        self._street = street or ""
 
     def retrieve(self) -> Any:
         session = self._session
         city_slug = CITY_SLUG_MAP.get(self._city.lower())
         if city_slug is None:
             raise SourceArgumentNotFoundWithSuggestions(
-                "city", self._city, list(CITY_SLUG_MAP.keys())
+                "city", self._city, [name.title() for name in CITY_SLUG_MAP]
             )
         html_url = HTML_BASE_URL.format(slug=city_slug)
         r = session.get(html_url, timeout=30)

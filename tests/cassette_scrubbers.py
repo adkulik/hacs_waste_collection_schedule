@@ -542,6 +542,22 @@ def _eth_erd_hu(interactions: list[dict], args: dict[str, Any], today: str) -> N
             interaction["content_b64"] = base64.b64encode(text.encode()).decode()
 
 
+def _eth_erd_hu_choices(
+    interactions: list[dict], args: dict[str, Any], today: str
+) -> None:
+    """Keep every street name, and the assignments of the test case's street only."""
+    pattern = re.compile(r"telep === '([^']+)'(.+?)(?=telep === '|\Z)", re.S)
+    for interaction in interactions:
+        if "telepvegleges" not in interaction["url"]:
+            continue
+        text = base64.b64decode(interaction["content_b64"]).decode("utf-8")
+        text = pattern.sub(
+            lambda m: m[0] if m[1] == "Hordó utca" else f"telep === '{m[1]}'){{}}\n",
+            text,
+        )
+        interaction["content_b64"] = base64.b64encode(text.encode()).decode()
+
+
 def _aksd_hu(interactions: list[dict], args: dict[str, Any], today: str) -> None:
     """Keep the requested street's rules and the holiday rule's paragraph.
 
@@ -1344,6 +1360,13 @@ def _bfhullkft_hu(interactions: list[dict], args: dict[str, Any], today: str) ->
         )
 
 
+def _bfhullkft_hu_choices(
+    interactions: list[dict], args: dict[str, Any], today: str
+) -> None:
+    """The form walk's cassette: Tihany's street table, the one it lists."""
+    _bfhullkft_hu(interactions, {"municipality": "Tihany"}, today)
+
+
 def _neunkirchen_de(interactions: list[dict], args: dict[str, Any], today: str) -> None:
     """Drop the unused back page and the pictures of each calendar PDF."""
     from io import BytesIO
@@ -1503,6 +1526,9 @@ SCRUBBERS: dict[str, Scrubber] = {
 }
 
 CHOICE_SCRUBBERS = {
+    "avarajkakft_hu": _hu_calendar,
+    "bfhullkft_hu": _bfhullkft_hu_choices,
+    "eth_erd_hu": _eth_erd_hu_choices,
     "rlk_abfall_de": _rlk_abfall_de,
     "luxembourg_lu": _luxembourg_lu_choices,
     "gelbe_tonne_muenchen_west_de": _gelbe_tonne_muenchen_west_de,

@@ -33,10 +33,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -122,11 +122,22 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under 'Hulladéknaptárak' on "
+            "Choose your settlement and, where you are asked, your district and "
+            "street from the lists. In Ajka and Devecser the calendar's second page "
+            "lists the streets of each district. Choose '–' to leave your street out: "
+            "the mixed waste dates are then missing.\n\n"
+            "In YAML enter your settlement as listed under 'Hulladéknaptárak' on "
             "https://www.avarajkakft.hu (accents optional, e.g. 'Adorjánháza'). "
             "Leave 'District' empty except in Ajka and Devecser, whose calendar "
             "lists the streets of each district on its second page. Enter both "
@@ -145,7 +156,11 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://www.avarajkakft.hu oldalon a "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. Ajkán és Devecserben a naptár második oldala sorolja fel "
+            "a körzetek utcáit. A „–” kihagyja az utcát: ekkor a vegyes hulladék "
+            "napjai nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://www.avarajkakft.hu oldalon a "
             "„Hulladéknaptárak” alatt szerepel (az ékezetek elhagyhatók), például "
             "„Adorjánháza”. A „Körzet” mezőt hagyd üresen, kivéve Ajkán és "
             "Devecserben: ott a naptár második oldala sorolja fel a körzetek utcáit. "

@@ -5,10 +5,10 @@ from typing import Any, ClassVar, NamedTuple, final
 from urllib.parse import unquote, urljoin
 
 from bs4 import BeautifulSoup
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import city, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentNotFoundWithSuggestions,
@@ -60,7 +60,15 @@ class _Form(NamedTuple):
 
 def _match(argument: str, needle: str | None, options: list[tuple[str, str]]) -> str:
     """The value of the dropdown option named ``needle``."""
-    labels = [label for _, label in options]
+    names = {hu.fold(label) for _, label in options}
+    # A "... 2027-től" entry is read along with its street: only the street is
+    # offered.
+    labels = [
+        label
+        for _, label in options
+        if not _FROM_YEAR.search(label)
+        or hu.fold(_FROM_YEAR.sub("", label)) not in names
+    ]
     if not needle:
         raise SourceArgumentRequiredWithSuggestions(
             argument, f"{argument} is required for this settlement.", labels
@@ -77,7 +85,7 @@ def _match(argument: str, needle: str | None, options: list[tuple[str, str]]) ->
     raise SourceArgumentNotFoundWithSuggestions(argument, needle, labels)
 
 
-def _form(response: Any, *_keys: Any, city: str, **_params: Any) -> _Form:
+def _form(response: Any, *_keys: Any, city: str | None = None, **_params: Any) -> _Form:
     """Read the search page: its hidden form fields and the matching city id."""
     soup = BeautifulSoup(response.text, "html.parser")
     form = soup.find("form", id="telepuleskereso-form")
@@ -285,12 +293,20 @@ class Source(BaseSource):
         "Pettend (listed under Kápolnásnyék)": {"city": "Pettend"},
     }
 
-    PARAMS = (city("city"), street("street", optional=True))
+    PARAMS = (
+        suggested_select(
+            ("city", field_terms.CITY),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict[str, str]] = {
         "en": (
-            "Open https://deponia.hu/telepuleskereso and pick your settlement. "
-            "If a street dropdown appears, copy the street name exactly as listed "
+            "Choose your settlement and, where you are asked, your street from the "
+            "lists.\n\n"
+            "In YAML enter your settlement and, if it has a street dropdown on "
+            "https://deponia.hu/telepuleskereso, copy the street name exactly as listed "
             "(including house-number ranges such as 'Ady Endre utca 1-20.'). "
             "Smaller settlements have a single calendar and do not need a street. "
             "No login is needed. Settlements that Collect Viridis Kft. has taken over "
@@ -298,8 +314,9 @@ class Source(BaseSource):
             "source 'Collect Viridis Kft.' instead." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Nyisd meg a https://deponia.hu/telepuleskereso oldalt, és válaszd ki a "
-            "településedet. Ha megjelenik egy utcalista, az utca nevét pontosan úgy "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, az utcádat is.\n\n"
+            "YAML-ben a települést és az utcát úgy írd be, ahogy a "
+            "https://deponia.hu/telepuleskereso oldalon szerepel. Az utca nevét pontosan úgy "
             "másold át, ahogy ott szerepel, a házszámokkal együtt, például „Ady Endre "
             "utca 1-20.”. A kisebb településeknek egyetlen naptáruk van, ott nem kell "
             "utca. Bejelentkezni nem kell. A Collect Viridis Kft.-hez átkerült "
