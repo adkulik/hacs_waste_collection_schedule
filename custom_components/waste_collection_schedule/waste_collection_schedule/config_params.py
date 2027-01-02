@@ -109,7 +109,7 @@ def _compose(
     widget: str,
     *bindings: "tuple[FieldTerm, str]",
     optional: bool = False,
-    defaults: dict[str, str] | None = None,
+    defaults: dict[str, Any] | None = None,
     groups: tuple[tuple[str, ...], ...] = (),
 ) -> ConfigParam:
     """Build a ConfigParam by binding standard ``FieldTerm``s to wire names.
