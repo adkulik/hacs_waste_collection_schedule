@@ -11,6 +11,7 @@ from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentNotFoundWithSuggestions,
 )
+from waste_collection_schedule.field_terms import FieldTerm
 from waste_collection_schedule.service import HuWasteCalendar as hu
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -135,6 +136,12 @@ def _pdf_url(response: Any, *_keys: Any, area: str, **_params: Any) -> str:
     raise SourceArgumentNotFoundWithSuggestions("area", area, labels)
 
 
+_AREA = FieldTerm(
+    "settlement_or_part",
+    {"en": "Settlement / district", "hu": "Település / településrész"},
+)
+
+
 @final
 class Source(BaseSource):
     TITLE = "Siókom Nonprofit Kft."
@@ -165,11 +172,7 @@ class Source(BaseSource):
         "Tamási-Fornád": {"area": "Tamási-Fornád"},
     }
 
-    PARAMS = (
-        text_field(
-            "area", "Settlement / district", labels={"hu": "Település / településrész"}
-        ),
-    )
+    PARAMS = (text_field("area", term=_AREA),)
 
     HOWTO: ClassVar[dict[str, str]] = {
         "en": (

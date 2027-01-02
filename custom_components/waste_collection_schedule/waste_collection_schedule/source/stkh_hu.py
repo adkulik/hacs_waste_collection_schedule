@@ -29,6 +29,7 @@ from waste_collection_schedule.config_params import (
     street,
     text_field,
 )
+from waste_collection_schedule.field_terms import FieldTerm
 from waste_collection_schedule.service import StkhBulky as bulky
 from waste_collection_schedule.service import StkhCalendar as stkh
 from waste_collection_schedule.service.HuBulkyDays import BULKY
@@ -54,6 +55,12 @@ def _index_page(number: int) -> retrievers.Lookup:
         ),
         pick=stkh.settlements,
     )
+
+
+_CALENDAR_URL = FieldTerm(
+    "calendar_pdf_url",
+    {"en": "Calendar PDF URL", "hu": "A naptár PDF-jének címe"},
+)
 
 
 @final
@@ -100,12 +107,7 @@ class Source(BaseSource):
         street(optional=True),
         district(optional=True),
         # The only parameter there was; still read where it is set.
-        text_field(
-            "url",
-            "Calendar PDF URL",
-            optional=True,
-            labels={"hu": "A naptár PDF-jének címe"},
-        ),
+        text_field("url", term=_CALENDAR_URL, optional=True),
     )
 
     HOWTO: ClassVar[dict] = {

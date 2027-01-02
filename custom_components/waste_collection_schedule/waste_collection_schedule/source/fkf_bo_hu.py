@@ -4,6 +4,7 @@ from waste_collection_schedule import date_parsers, parsers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.config_params import boolean, street
+from waste_collection_schedule.field_terms import FieldTerm
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.service.OctoberCms import handler
 from waste_collection_schedule.transformers import RowTransformer
@@ -12,6 +13,15 @@ from waste_collection_schedule.transformers import RowTransformer
 # turns into a GET that answers the whole page instead of the handler's JSON.
 _URL = "https://mohubudapest.hu/hulladeknaptar-budaors"
 _PARTIAL = "ajax/budaorsResults"
+
+
+_SSL_VERIFY = FieldTerm(
+    "verify_certificate_unused",
+    {
+        "en": "Verify certificate (no longer used)",
+        "hu": "Tanúsítvány ellenőrzése (már nem használt)",
+    },
+)
 
 
 @final
@@ -37,12 +47,7 @@ class Source(BaseSource):
         street(),
         # Kept so configurations that set it keep loading; certificates are
         # always verified now.
-        boolean(
-            "ssl_verify",
-            "Verify certificate (no longer used)",
-            default=True,
-            labels={"hu": "Tanúsítvány ellenőrzése (már nem használt)"},
-        ),
+        boolean("ssl_verify", term=_SSL_VERIFY, default=True),
     )
 
     HOWTO: ClassVar[dict] = {

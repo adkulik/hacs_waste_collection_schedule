@@ -53,6 +53,17 @@ _BY_ADDRESS = "the collection days differ by address"
 # The standard help text ("only if different from the waste sector") does not apply:
 # there is no other sector here. The HOWTO explains the field.
 _BULKY_SECTOR = dataclasses.replace(field_terms.BULKY_ITEMS_SECTOR, descriptions={})
+_DISTRICT = field_terms.FieldTerm(
+    "district_postcode",
+    {"en": "District (postcode)", "hu": "Kerület (irányítószám)"},
+)
+_VERIFY = field_terms.FieldTerm(
+    "verify_certificate_unused",
+    {
+        "en": "Verify certificate (no longer used)",
+        "hu": "Tanúsítvány ellenőrzése (már nem használt)",
+    },
+)
 
 
 def _payload(
@@ -189,23 +200,13 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        text_field(
-            "district",
-            "District (postcode)",
-            coerce=str,
-            labels={"hu": "Kerület (irányítószám)"},
-        ),
+        text_field("district", term=_DISTRICT, coerce=str),
         street(),
         house_number(),
         text_field("bulky_sector", term=_BULKY_SECTOR, optional=True),
         # Kept so configurations that set it keep loading; certificates are
         # always verified now.
-        boolean(
-            "verify",
-            "Verify certificate (no longer used)",
-            default=True,
-            labels={"hu": "Tanúsítvány ellenőrzése (már nem használt)"},
-        ),
+        boolean("verify", term=_VERIFY, default=True),
     )
 
     HOWTO: ClassVar[dict] = {

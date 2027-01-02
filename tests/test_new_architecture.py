@@ -5418,12 +5418,16 @@ class TestConfigParams:
         assert apply_defaults([p], {"verify_ssl": False}) == {"verify_ssl": False}
         validate([p], {})  # never raises: required is always False
 
-        # The label can be given in the languages of the provider's country.
-        p = boolean("verify_ssl", "Verify SSL", labels={"hu": "SSL ellenőrzése"})
-        assert p.labels == {
-            "en": {"verify_ssl": "Verify SSL"},
-            "hu": {"verify_ssl": "SSL ellenőrzése"},
-        }
+        # A term brings its label in every language it has.
+        term = field_terms.FieldTerm(
+            "verify", {"en": "Verify SSL", "hu": "SSL ellenőrzése"}
+        )
+        p = boolean("verify_ssl", default=True, term=term)
+        assert p.labels["en"] == {"verify_ssl": "Verify SSL"}
+        assert p.labels["hu"] == {"verify_ssl": "SSL ellenőrzése"}
+        assert p.widget == "boolean"
+        assert p.required is False
+        assert apply_defaults([p], {}) == {"verify_ssl": True}
 
         # No default => no pre-filled value, still optional.
         no_default = boolean("flag")
