@@ -5407,6 +5407,7 @@ class TestConfigParams:
             boolean,
             validate,
         )
+        from waste_collection_schedule.field_terms import FieldTerm
 
         p = boolean("verify_ssl", label="Verify SSL", default=True)
         assert p.widget == "boolean"
@@ -5419,9 +5420,7 @@ class TestConfigParams:
         validate([p], {})  # never raises: required is always False
 
         # A term brings its label in every language it has.
-        term = field_terms.FieldTerm(
-            "verify", {"en": "Verify SSL", "hu": "SSL ellenőrzése"}
-        )
+        term = FieldTerm("verify", {"en": "Verify SSL", "hu": "SSL ellenőrzése"})
         p = boolean("verify_ssl", default=True, term=term)
         assert p.labels["en"] == {"verify_ssl": "Verify SSL"}
         assert p.labels["hu"] == {"verify_ssl": "SSL ellenőrzése"}
