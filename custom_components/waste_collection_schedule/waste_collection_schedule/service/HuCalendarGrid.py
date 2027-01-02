@@ -107,6 +107,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import unquote, urlsplit
 
 from waste_collection_schedule import lookups, parsers, recurrence
+from waste_collection_schedule.choices import Labelled
 from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentException,
@@ -584,6 +585,8 @@ class Document:
     # Set where a street was asked for and the PDF lists streets: the listed
     # names, and whether the asked one is among them.
     streets: list[str] = field(default_factory=list)
+    # The street lists the asked street was looked up in.
+    lists: list[list[_Entry]] = field(default_factory=list)
     # Rows given as a rule on the mixed day ("minden páros héten, a vegyes
     # hulladékgyűjtés napján"), expanded once that day is known.
     own_day: list[_OwnDay] = field(default_factory=list)
@@ -3131,6 +3134,7 @@ def _read_street_rounds(
         if kind in (MIXED, BULKY) and not listed:
             continue
         document.streets = sorted({*document.streets, *_streets_of(entries)})
+        document.lists.append(entries)
         document.listed |= listed
         document.needs_number |= needs and kind != BULKY
         if entry and entry.dates:
@@ -8205,6 +8209,7 @@ def _read_street(
         entries = _back_streets(back) if back else _street_entries(layout)
     if entries is None:
         return []
+    document.lists.append(entries)
     if table is not None and table.exact:
         document.streets = sorted({e.name for e in entries})
         document.listed, entry = _exact_street(entries, street)
@@ -8536,11 +8541,37 @@ def _complete_districts(
                 )
             )
         if complete(value):
+            value = Labelled(value, _by_type(given, districts, spelled))
             answers[value] = None
             used |= named
             told.append(named)
     # A district that is part of no answer must not go missing from the list.
     return list(answers) if used == set(spelled) else []
+
+
+def _by_type(
+    given: Sequence[tuple[str, str]],
+    districts: Mapping[str, AbstractSet[str]],
+    spelled: Mapping[str, str],
+) -> str:
+    """A combined answer saying which waste type each name is for.
+
+    "Vegyes: A · Szelektív, Zöldhulladék: B", the mixed waste first. A type the
+    answer has no name of its own for goes to the name its table lists too.
+    """
+    said = {kind for kind, _name in given}
+    names = {_key(name): spelled[_key(name)] for _kind, name in given}
+    every = list(given) + [
+        (kind, name)
+        for kind, listed in districts.items()
+        if kind not in said
+        for name in listed
+        if _key(name) in names
+    ]
+    kinds: dict[str, list[str]] = {}
+    for kind, name in sorted(every, key=lambda item: (item[0] != MIXED, item[0])):
+        kinds.setdefault(names[_key(name)], []).append(kind)
+    return " · ".join(f"{', '.join(found)}: {name}" for name, found in kinds.items())
 
 
 def choose_districts(
@@ -8935,6 +8966,24 @@ def _prints_days(layout: PdfWordLayout, parts: Mapping[str, AbstractSet[int]]) -
     return only and _weekdays_in(head) == frozenset().union(*parts.values())
 
 
+def _dated_names(documents: Sequence[Document], listed: Iterable[str]) -> list[str]:
+    """The listed streets a list of the calendars gives a day or a date."""
+    lists = [entries for document in documents for entries in document.lists]
+    # By words: "Bolyki Tamás." of one list is "Bolyki Tamás" of another.
+    dated = {
+        tuple(_words_of(name))
+        for entries in lists
+        for name, entry in _street_info(entries).items()
+        if entry and (entry.days or entry.dates)
+    }
+    return [
+        name
+        for name in listed
+        if tuple(_words_of(name)) in dated
+        or any(_printed_part(entries, name) for entries in lists)
+    ]
+
+
 class EachCalendar(Parser["list[IcsEvent]"]):
     """``parsers.EachResponse`` for calendars that share a street list.
 
@@ -9005,6 +9054,8 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
         named_parts: read a part's own mixed-waste line ("... nap Dióspuszta:
             PÉNTEK"). Its day is given where ``district`` names that part,
             else the town's.
+        only_dated_streets: where nothing is returned without a street, suggest
+            only the listed streets that a list gives a day or a date.
     """
 
     def __init__(
@@ -9022,9 +9073,11 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
         part: str | None = None,
         day_changes: Mapping[str, DayChange] | None = None,
         named_parts: bool = False,
+        only_dated_streets: bool = False,
     ) -> None:
         self.contract = contract
         self.named_parts = named_parts
+        self.only_dated_streets = only_dated_streets
         self.part = part
         self.mixed_days = {
             _letters(settlement): parts
@@ -9254,6 +9307,10 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                 unread.append((_url_year(item), error))
         listed = {name for document in documents for name in document.streets}
         if self.street and listed and not any(d.listed for d in documents):
+            if self.only_dated_streets and not any(d.rows for d in documents):
+                # Nothing is collected without a street here: one without a
+                # day of its own would only be refused.
+                listed = set(_dated_names(documents, listed)) or listed
             raise SourceArgumentNotFoundWithSuggestions(
                 self.street, street, sorted(listed)
             )

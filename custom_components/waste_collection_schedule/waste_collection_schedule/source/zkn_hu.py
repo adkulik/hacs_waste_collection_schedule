@@ -46,15 +46,11 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers
+from waste_collection_schedule import field_terms, lookups, parsers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    house_number,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service import ZalaispaCalendars as zalaispa
@@ -78,6 +74,15 @@ def _zkn_calendars(response: Any) -> dict[str, dict[int, str]]:
     if not found:
         raise ValueError(f"no waste calendar linked on {response.url}")
     return found
+
+
+def _zalaispa_calendars(response: Any) -> zalaispa.Calendars:
+    """ZALAISPA's list without Keszthely, whose calendar has no month table."""
+    return {
+        name: years
+        for name, years in zalaispa.listed_calendars(response).items()
+        if lookups.normalize_loose(name) != "keszthely"
+    }
 
 
 @final
@@ -126,15 +131,21 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
         house_number(optional=True),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
+            "Choose your settlement and, where you are asked, your district and street "
+            "from the lists. Choose '–' to leave one out: if that is your street in "
+            "Vasvár, the mixed waste dates are missing.\n\n"
+            "In YAML enter your settlement as listed on "
             "https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak "
             "(accents optional, e.g. 'Alibánfa'); the 2027 calendars are read from "
             "ZALAISPA's page, where ZKN merged into. From 2027 the settlements of "
@@ -157,7 +168,10 @@ class Source(BaseSource):
             "for the whole settlement." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. A „–” kihagyja az adott lépést: ha Vasváron az utcádat "
+            "hagyod ki, a vegyes hulladék napjai nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak oldalon "
             "szerepel (az ékezetek elhagyhatók), például „Alibánfa”. A ZKN beolvadt a "
             "ZALAISPA-ba, a 2027-es naptárakat a forrás annak oldaláról olvassa. A "
@@ -183,7 +197,7 @@ class Source(BaseSource):
 
     retrieve = zalaispa.MergedCalendarsRetriever(
         (_CALENDARS_URL, _zkn_calendars),
-        (zalaispa.CALENDARS_URL, zalaispa.listed_calendars),
+        (zalaispa.CALENDARS_URL, _zalaispa_calendars),
     )
     parse = bulky.WithBulkyDays(
         grid.GridCalendarParser(street="street", house_number="house_number")

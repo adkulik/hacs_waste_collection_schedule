@@ -23,7 +23,8 @@ printed in the calendar's street list) adds them:
 Edelény and Kazincbarcika need the street too and have dates from 2027 only:
 their 2026 calendar names no year in its text and cannot be read. Most Edelény
 streets get all three types; in Kazincbarcika about half do, and about a third
-get nothing (the source then reports that the calendar cannot be read).
+get nothing (the source then reports that the calendar cannot be read; where nothing
+is returned without a street, the form's list leaves those streets out).
 
 Nine settlements (Berente, Mucsony, Rudabánya ...) print the mixed-waste day
 per housing zone ("társasházas övezet", "családi házas övezet"); they need
@@ -38,10 +39,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -100,30 +101,46 @@ class Source(BaseSource):
         "Edelény street": {"municipality": "Edelény", "street": "Ady Endre út"},
     }
 
-    PARAMS = (municipality(), district(optional=True), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on https://zoldvolgy.hu/hulladeknaptar/ "
+            "Choose your settlement and, where you are asked, your housing zone "
+            "('District') and street from the lists. Choose '–' to leave one out: if "
+            "that is your street, the dates that depend on it are missing.\n\n"
+            "In YAML enter your settlement as listed on https://zoldvolgy.hu/hulladeknaptar/ "
             "(accents optional, e.g. 'Abaújlak'). Where the collection days depend "
             "on the street (e.g. Onga, Ózd, Putnok, Szikszó), also enter 'Street' "
             "as printed in the calendar's street list: it adds the mixed waste "
             "dates and in some towns the recyclables and garden waste dates. "
             "Edelény and Kazincbarcika need 'Street' and have dates from 2027 "
             "only; some streets, mostly in Kazincbarcika, get nothing or only "
-            "some types. Where the calendar prints the mixed-waste day per housing zone (e.g. Berente, "
+            "some types. In these two towns, Onga and Ózd the list offers only the "
+            "streets that have dates. Where the calendar prints the mixed-waste day per housing zone (e.g. Berente, "
             "Mucsony, Rudabánya), also enter the zone as printed; leave it empty "
             "to be shown the zones on offer." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://zoldvolgy.hu/hulladeknaptar/ "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a lakóövezetet "
+            "(„Körzet”) és az utcádat is. A „–” kihagyja az adott lépést: ha az "
+            "utcádat hagyod ki, az utcától függő dátumok nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://zoldvolgy.hu/hulladeknaptar/ "
             "oldalon szerepel (az ékezetek elhagyhatók), például „Abaújlak”. Ahol a "
             "szállítás napja utcánként más (például Onga, Ózd, Putnok, Szikszó), "
             "töltsd ki az „Utca” mezőt is, úgy, ahogy a naptár utcajegyzékében áll. "
             "Ettől megjelennek a vegyes hulladék dátumai, néhány településen pedig a "
             "szelektív és a zöldhulladék dátumai is. Edelényben és Kazincbarcikán az "
             "„Utca” kötelező, és csak 2027-től vannak dátumok; néhány utcánál, főleg "
-            "Kazincbarcikán, csak egyes hulladékfajták jelennek meg, vagy semmi. Ahol "
+            "Kazincbarcikán, csak egyes hulladékfajták jelennek meg, vagy semmi. Ebben a "
+            "két városban, Ongán és Ózdon a lista csak azokat az utcákat kínálja, "
+            "amelyekhez van dátum. Ahol "
             "a naptár lakóövezetenként adja meg a vegyes hulladék napját (például "
             "Berente, Mucsony, Rudabánya), a „Körzet” mezőbe az övezetet is írd be, "
             "ahogy a naptárban áll; ha üresen hagyod, megkapod a választható "
@@ -136,7 +153,7 @@ class Source(BaseSource):
         targets=lambda source, urls: urls,
         fetch=retrievers.Request(lambda url, urls, **_: url),
     )
-    parse = grid.GridCalendarParser(street="street")
+    parse = grid.GridCalendarParser(street="street", only_dated_streets=True)
     transform = ICSTransformer(
         type_value_map={
             grid.MIXED: wt.GENERAL_WASTE,

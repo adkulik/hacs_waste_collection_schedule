@@ -22,10 +22,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import parsers, retrievers
+from waste_collection_schedule import field_terms, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, municipality
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
@@ -82,11 +82,19 @@ class Source(BaseSource):
         "Várpalota without district": {"municipality": "Várpalota"},
     }
 
-    PARAMS = (municipality(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as named in the calendar list on "
+            "Choose your settlement and, in Várpalota, your part of town from the "
+            "lists.\n\n"
+            "In YAML enter your settlement as named in the calendar list on "
             "https://vknk.hu/hulladeknaptar-szelektiv/ (accents optional, e.g. "
             "'Olaszfalu'). For Várpalota also enter 'District' with the full name "
             "of your part of town ('Alsóváros városrész', 'Inota városrész', "
@@ -96,7 +104,9 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, Várpalotán pedig a városrészedet "
+            "is.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://vknk.hu/hulladeknaptar-szelektiv/ oldal naptárlistájában "
             "szerepel (az ékezetek elhagyhatók), például „Olaszfalu”. Várpalotánál a "
             "„Körzet” mezőbe a városrészed teljes nevét is írd be: „Alsóváros "

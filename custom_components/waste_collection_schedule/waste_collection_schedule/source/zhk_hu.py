@@ -30,10 +30,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import quote
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
 from waste_collection_schedule.service import HuDayGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -115,11 +115,19 @@ class Source(BaseSource):
         },
     }
 
-    PARAMS = (municipality(), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed under 'Hulladéknaptár' on "
+            "Choose your settlement and, where you are asked, your street from the "
+            "lists.\n\n"
+            "In YAML enter your settlement as listed under 'Hulladéknaptár' on "
             "https://zhk.hu (accents optional, e.g. 'Abaújalpár'). Leave 'Street' "
             "empty except in Encs, Sárospatak, Sátoraljaújhely, Szerencs, "
             "Taktaharkány, Tiszalúc and Tiszaújváros: there enter your street as "
@@ -128,7 +136,8 @@ class Source(BaseSource):
             "(kedd)'; the error message lists the choices." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://zhk.hu oldalon a "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, az utcádat is.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://zhk.hu oldalon a "
             "„Hulladéknaptár” listájában szerepel (az ékezetek "
             "elhagyhatók), például „Abaújalpár”. Az „Utca” mezőt csak Encsen, "
             "Sárospatakon, Sátoraljaújhelyen, Szerencsen, Taktaharkányban, "

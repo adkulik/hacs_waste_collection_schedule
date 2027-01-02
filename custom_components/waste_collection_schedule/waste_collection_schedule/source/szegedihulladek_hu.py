@@ -37,10 +37,10 @@ from __future__ import annotations
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import district, postcode
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service import SzegedBulky as bulky
 from waste_collection_schedule.service.HuBulkyDays import BULKY
@@ -112,17 +112,27 @@ class Source(BaseSource):
         "Unknown postal code": {"postcode": "1011"},
     }
 
-    PARAMS = (postcode(), district(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("postcode", field_terms.POSTCODE),
+            ("district", field_terms.DISTRICT),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter the four-digit postal code you would type into the "
+            "Choose your postal code and, where you are asked, your district from the "
+            "lists.\n\n"
+            "In YAML enter the four-digit postal code you would type into the "
             "'Hulladéknaptár' search on https://www.szegedihulladek.hu (e.g. "
             "'6422' for Tompa). Leave 'District' empty unless the calendar of "
             "your postal code has a row per district; the error message then "
             "lists the names. Choose or enter one of them as listed, e.g. 6758: "
             "'Belterület'. Where the mixed waste areas are not those of the "
-            "other types, the list has them in pairs separated by ';' (6724: "
+            "other types, the list says before each name which waste it is for "
+            "('Vegyes' is mixed, 'Szelektív' recyclables, 'Zöldhulladék' garden "
+            "waste). In YAML give only the names, separated by ';' (6724: "
             "'Kálvária – Rókus; Kálvária-Rókus- Párizsi krt-Londoni krt "
             "páratlan oldal'). In 6725 write the "
             "mixed waste area as 'Vegyes: <name>' where a garden waste area has "
@@ -133,15 +143,18 @@ class Source(BaseSource):
             "this year." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "Azt a négyjegyű irányítószámot írd be, amelyet a "
+            "Válaszd ki a listákból az irányítószámodat, és ahol kérdezi, a körzetedet "
+            "is.\n\n"
+            "YAML-ben azt a négyjegyű irányítószámot írd be, amelyet a "
             "https://www.szegedihulladek.hu oldal „Hulladéknaptár” keresőjébe is "
             "beírnál, például Tompánál „6422”. A „Körzet” mezőt csak akkor töltsd ki, "
             "ha az irányítószámod naptárában körzetenként külön sor van; a neveket "
             "ilyenkor a hibaüzenet sorolja fel. Válaszd ki vagy írd be valamelyiket "
             "úgy, ahogy a listában áll. Például 6758: „Belterület”. Ahol a vegyes "
-            "hulladék körzetei mások, mint a többié, a lista pontosvesszővel "
-            "elválasztott párokat ad (6724: „Kálvária – Rókus; Kálvária-Rókus- Párizsi "
-            "krt-Londoni krt páratlan oldal”). A 6725-ös irányítószámnál a vegyes "
+            "hulladék körzetei mások, mint a többié, a lista minden név elé odaírja, "
+            "melyik hulladékra vonatkozik. YAML-ben csak a neveket add meg, "
+            "pontosvesszővel elválasztva (6724: „Kálvária – Rókus; Kálvária-Rókus- "
+            "Párizsi krt-Londoni krt páratlan oldal”). A 6725-ös irányítószámnál a vegyes "
             "hulladék területe elé "
             "írd oda, hogy „Vegyes:”, ha egy zöldhulladékos területnek is ugyanaz a "
             "neve, például „Móraváros Moszkvai krt; Vegyes: Móraváros”. Néhány "

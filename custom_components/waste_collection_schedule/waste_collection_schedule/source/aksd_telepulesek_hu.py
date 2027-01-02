@@ -22,10 +22,10 @@ import re
 from typing import Any, ClassVar, final
 from urllib.parse import urljoin
 
-from waste_collection_schedule import lookups, parsers, retrievers
+from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import municipality, street
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
 from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
@@ -133,11 +133,20 @@ class Source(BaseSource):
         "Unknown street": {"municipality": "Ebes", "street": "Nincsilyen utca"},
     }
 
-    PARAMS = (municipality(), street(optional=True))
+    PARAMS = (
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("street", field_terms.STREET),
+        ),
+    )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Choose your settlement as listed under 'hulladéknaptár' on "
+            "Choose your settlement and, where you are asked, your street from the "
+            "lists. Choose '–' to leave the street out: the mixed waste dates are then "
+            "missing where they depend on it.\n\n"
+            "In YAML enter your settlement as listed under 'hulladéknaptár' on "
             "https://www.aksd.hu/dokumentumtar (accents optional, e.g. "
             "'Hosszúpályi').\n\n"
             "Leave 'Street' empty except in Ebes, Létavértes, Mikepércs, Nyírábrány, "
@@ -149,7 +158,10 @@ class Source(BaseSource):
             + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a https://www.aksd.hu/dokumentumtar oldalon "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, az utcádat is. A "
+            "„–” kihagyja az utcát: ahol a vegyes hulladék napja az utcától függ, ott "
+            "ezek a dátumok nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a https://www.aksd.hu/dokumentumtar oldalon "
             "a hulladéknaptáraknál szerepel (az ékezetek elhagyhatók), például "
             "„Hosszúpályi”.\n\n"
             "Az „Utca” mezőt csak Ebesen, Létavértesen, Mikepércsen, Nyírábrányban, "

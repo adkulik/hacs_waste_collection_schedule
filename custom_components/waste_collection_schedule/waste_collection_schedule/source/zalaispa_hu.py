@@ -36,15 +36,11 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, final
 
-from waste_collection_schedule import lookups, retrievers
+from waste_collection_schedule import field_terms, lookups, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.config_params import (
-    district,
-    house_number,
-    municipality,
-    street,
-)
+from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.config_params import house_number
 from waste_collection_schedule.exceptions import SourceArgumentException
 from waste_collection_schedule.service import HuBulkyDays as bulky
 from waste_collection_schedule.service import HuCalendarGrid as grid
@@ -66,7 +62,12 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
             "street instead of a month table; it is not supported.",
         )
     zalaispa.require_street(params)
-    return grid.current_calendars(zalaispa.listed_calendars(response), wanted)
+    calendars = {
+        name: years
+        for name, years in zalaispa.listed_calendars(response).items()
+        if lookups.normalize_loose(name) not in _RULE_TEXTS
+    }
+    return grid.current_calendars(calendars, wanted)
 
 
 @final
@@ -107,15 +108,21 @@ class Source(BaseSource):
     }
 
     PARAMS = (
-        municipality(),
-        district(optional=True),
-        street(optional=True),
+        suggested_select(
+            ("municipality", field_terms.MUNICIPALITY),
+            ("district", field_terms.DISTRICT),
+            ("street", field_terms.STREET),
+        ),
         house_number(optional=True),
     )
+    get_choices = SuggestedChoices()
 
     HOWTO: ClassVar[dict] = {
         "en": (
-            "Enter your settlement as listed on "
+            "Choose your settlement and, where you are asked, your district and street "
+            "from the lists. Choose '–' to leave one out: if that is your street in "
+            "Vasvár, the mixed waste dates are missing.\n\n"
+            "In YAML enter your settlement as listed on "
             "https://www.zalaispa.hu/informaciok/telepulesi-hulladekok-szallitasi-rendje "
             "(accents optional, e.g. 'Alsóújlak'). Leave 'District' empty unless "
             "your town's calendar has several districts (Zalaszentgrót: 'I.' or "
@@ -136,7 +143,10 @@ class Source(BaseSource):
             "for the whole settlement." + PROVIDER_FINDER["en"]
         ),
         "hu": (
-            "A települést úgy írd be, ahogy a "
+            "Válaszd ki a listákból a településedet, és ahol kérdezi, a körzetedet és "
+            "az utcádat is. A „–” kihagyja az adott lépést: ha Vasváron az utcádat "
+            "hagyod ki, a vegyes hulladék napjai nem jelennek meg.\n\n"
+            "YAML-ben a települést úgy írd be, ahogy a "
             "https://www.zalaispa.hu/informaciok/telepulesi-hulladekok-szallitasi-rendje "
             "oldalon szerepel (az ékezetek elhagyhatók), például „Alsóújlak”. A "
             "„Körzet” mezőt csak akkor töltsd ki, ha a településed naptárában több "
