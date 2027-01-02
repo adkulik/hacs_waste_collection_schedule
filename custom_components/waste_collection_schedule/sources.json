@@ -12673,12 +12673,6 @@
       "id": "abfallkalender_prezero_network"
     },
     {
-      "title": "Bad Soden a.Ts.",
-      "module": "ics",
-      "default_params": {},
-      "id": "ics_mein_abfallkalender_online"
-    },
-    {
       "title": "Bad Vilbel",
       "module": "ics",
       "default_params": {},
@@ -23663,6 +23657,14 @@
       "id": "c_trace_de"
     },
     {
+      "title": "Stadt Bad Soden am Taunus",
+      "module": "awido_de",
+      "default_params": {
+        "customer": "bad-soden"
+      },
+      "id": "awido_de"
+    },
+    {
       "title": "Stadt Bad Wildungen",
       "module": "bad_wildungen_de",
       "default_params": {},
@@ -24070,10 +24072,10 @@
       "id": "awido_de"
     },
     {
-      "title": "Stadtwerke Bergheim",
-      "module": "ics",
+      "title": "Stadtwerke Bergheim (Erft)",
+      "module": "swbm_de",
       "default_params": {},
-      "id": "ics_swbm_de"
+      "id": "swbm_de"
     },
     {
       "title": "Stadtwerke Erfurt, SWE",
@@ -44383,6 +44385,12 @@
         "owner": "Gmina Brzeziny"
       },
       "id": "sims_pl"
+    },
+    {
+      "title": "Gmina Brze\u017anica (powiat wadowicki)",
+      "module": "brzeznica_pl",
+      "default_params": {},
+      "id": "brzeznica_pl"
     },
     {
       "title": "Gmina Cedry Wielkie",
