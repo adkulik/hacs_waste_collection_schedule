@@ -21,7 +21,11 @@ from urllib.parse import urljoin
 from waste_collection_schedule import field_terms, lookups, parsers, retrievers
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
-from waste_collection_schedule.choices import SuggestedChoices, suggested_select
+from waste_collection_schedule.choices import (
+    UNKNOWN,
+    SuggestedChoices,
+    suggested_select,
+)
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
     SourceArgumentRequiredWithSuggestions,
@@ -67,7 +71,7 @@ def _calendars(response: Any, *_keys: Any, **params: Any) -> list[str]:
         normalize=dunakeszi.street_key,
     )
     wanted = params.get("district")
-    if len(areas) == 1:
+    if len(areas) == 1 and wanted in (None, "", UNKNOWN):
         (area,) = areas
     elif wanted:
         by_name = {area: area for area in sorted(areas)}
